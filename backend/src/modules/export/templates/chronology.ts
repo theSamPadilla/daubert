@@ -42,16 +42,16 @@ function renderCell(
     const inner = url
       ? `<a href="${escapeHtml(sanitizeUrl(url))}">${escapeHtml(label ?? url)}</a>`
       : 'N/A';
-    return `<td style="font-size:9pt;font-family:monospace">${inner}</td>`;
+    return `<td class="chronology-link">${inner}</td>`;
   }
-  // text — `details` keeps its smaller / muted styling for visual continuity.
-  const isDetailsLike = c.key === 'details';
-  const color = hl ? hl.fg : (isDetailsLike ? '#666' : 'inherit');
-  const sizeStyle = isDetailsLike ? 'font-size:9pt;' : '';
+  const cellClass = c.key === 'date' ? 'chronology-date'
+    : c.key === 'description' ? 'chronology-event'
+    : c.key === 'details' ? 'chronology-details' : '';
+  const color = hl?.fg ?? (c.key === 'details' ? '#384c5e' : 'inherit');
   const raw = e[c.key];
-  const v = typeof raw === 'string' ? raw : '';
-  const display = v === '' && isDetailsLike ? '--' : v;
-  return `<td style="${sizeStyle}color:${color};overflow-wrap:anywhere">${escapeHtml(display)}</td>`;
+  const value = typeof raw === 'string' ? raw : '';
+  const display = value === '' && c.key === 'details' ? '--' : value;
+  return `<td class="${cellClass}" style="color:${color}">${escapeHtml(display)}</td>`;
 }
 
 /**
@@ -85,7 +85,7 @@ export function renderChronology(name: string, data: ChronologyData, opts?: Rend
 <html><head><meta charset="utf-8">${CSP_META}<title>${escapeHtml(name)}</title>
 <style>${BASE_STYLES}${CHRONOLOGY_STYLES}${buildFontOverrideCss(opts)}</style>
 </head><body>
-<h1>${escapeHtml(name)}</h1>
+<h1 class="chronology-title">${escapeHtml(name)}</h1>
 ${renderChronologyBody(name, data)}
 </body></html>`;
 }

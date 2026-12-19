@@ -183,7 +183,7 @@ export const DetailsPanel = forwardRef<DetailsPanelHandle, DetailsPanelProps>(fu
   return (
     <div className="p-4">
       {selectedItem.type === 'txJunction' && (
-        <TxJunctionDetails node={selectedItem.data} />
+        <TxJunctionDetails key={selectedItem.data.id} node={selectedItem.data} traces={traces} />
       )}
       {selectedItem.type === 'wallet' && (
         <WalletDetails

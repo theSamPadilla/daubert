@@ -24,7 +24,32 @@ export const BASE_STYLES = `
 
 /** Per-type styles for the chronology template. Must be included when rendering chronology body. */
 export const CHRONOLOGY_STYLES = `
-  .chronology { table-layout: fixed; }
+  .chronology-title {
+    font-size: 1.54em; line-height: 1.18; letter-spacing: -0.015em;
+    text-wrap: balance; overflow-wrap: anywhere; break-after: avoid;
+    color: #15283b; margin-bottom: 14pt;
+  }
+  .chronology {
+    table-layout: fixed; border-collapse: separate; border-spacing: 0;
+    font-size: 0.97em; line-height: 1.37; margin: 0; color: #182c3e;
+  }
+  .chronology thead { display: table-header-group; }
+  .chronology tr { break-inside: avoid; page-break-inside: avoid; }
+  .chronology th, .chronology td {
+    padding: 7.5pt 5.5pt; border: 0; vertical-align: top;
+    overflow-wrap: anywhere; white-space: normal;
+  }
+  .chronology th {
+    vertical-align: middle; background: #20394f; color: white;
+    font-size: 0.94em; line-height: 1.2; font-weight: 600;
+  }
+  .chronology td { border-bottom: 0.6pt solid #cbd5df; }
+  .chronology td + td { border-left: 0.5pt solid #dbe3ec; }
+  .chronology .chronology-date { font-variant-numeric: tabular-nums; font-size: 0.95em; }
+  .chronology .chronology-link { font-size: 0.92em; }
+  .chronology a { color: #144e81; text-underline-offset: 1.5pt; overflow-wrap: anywhere; }
+  .chronology .chronology-details { font-size: 0.96em; }
+  .chronology .chronology-event { font-weight: 600; }
 `;
 
 /** Per-type styles for the chart template. Must be included when rendering chart body. */

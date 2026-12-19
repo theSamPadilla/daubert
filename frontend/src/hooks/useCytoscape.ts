@@ -9,6 +9,7 @@ import { syncCytoscape, type EntityNameLookup } from './cytoscapeSync';
 import { EXPORT_THEMES, type ExportTheme } from '@/lib/exportTheme';
 import html2canvas from 'html2canvas';
 import { renderExportLabelOverlay } from '@/lib/exportLabelOverlay';
+import { captureGraphText, drawGraphText } from '@/lib/graphExportText';
 import { EXPORT_PADDING } from '@/lib/labelGeometry';
 
 /**
@@ -113,7 +114,6 @@ export function useCytoscape(
       container: containerRef.current,
       style: CYTOSCAPE_STYLE,
       layout: { name: 'preset' },
-      selectionType: 'additive',
       minZoom: 0.15,
       maxZoom: 3,
       wheelSensitivity: 0.3,
@@ -228,87 +228,28 @@ export function useCytoscape(
     if (!cy) throw new Error('Cytoscape not initialized');
     const palette = EXPORT_THEMES[theme];
 
-    // Cytoscape's PNG capture only sees the canvas, not the HTML overlays
-    // layered on top of it (edge date pills, node truncated-address sublabels —
-    // see useCytoscapeOverlays.ts). Temporarily merge that overlay text into
-    // the cytoscape labels (which natively support multi-line via \n) so the
-    // exported image is WYSIWYG. Also bump font size uniformly on every edge
-    // and every non-parent node so the exported PNG has consistent typography
-    // and survives scale-down. Restore originals after the snapshot.
-    const savedEdgeLabels = new Map<string, string>();
-    const savedNodeLabels = new Map<string, string>();
-    const styledEdgeIds: string[] = [];
-    const styledNodeIds: string[] = [];
-    const styledParentIds: string[] = [];
-    cy.batch(() => {
-      cy.edges().forEach((e) => {
-        const date = e.data('date');
-        if (date) {
-          const orig = (e.data('label') as string | undefined) ?? '';
-          savedEdgeLabels.set(e.id(), orig);
-          e.data('label', orig ? `${orig}\n${date}` : date);
-        }
-        e.style({
-          'font-size': '14px',
-          'font-weight': 'normal',
-          'line-height': 1.5,
-          'text-background-padding': '5px',
-          'text-margin-y': -14,
-          'color': palette.edgeLabelColor,
-          'text-background-color': palette.edgeLabelBgColor,
-        });
-        styledEdgeIds.push(e.id());
-      });
-      cy.nodes().forEach((n) => {
-        if (n.isParent()) return;
-        const addr = n.data('truncAddr');
-        const hasCustomLabel = n.data('hasCustomLabel');
-        if (addr && hasCustomLabel) {
-          const orig = (n.data('label') as string | undefined) ?? '';
-          savedNodeLabels.set(n.id(), orig);
-          n.data('label', orig ? `${orig}\n${addr}` : addr);
-        }
-        n.style({
-          'font-size': '14px',
-          'line-height': 1.5,
-        });
-        styledNodeIds.push(n.id());
-      });
-      cy.nodes(':parent').forEach((p) => {
-        // Respect traces with no color set — the stylesheet renders these
-        // transparent (`:parent[?noColor]` → opacity 0). Skipping them here
-        // preserves that intent in exports.
-        if (p.data('noColor')) return;
-        p.style({
+    // Draw compact labels in a separate pass. Keep parent headings and the
+    // user's graph geometry intact, and never write temporary labels to data.
+    const labels = cy.elements('edge, node:childless');
+    const parents = cy.nodes(':parent').filter(p => !p.data('noColor'));
+    let dataUrl: string;
+    let bb: ReturnType<typeof labels.boundingBox>;
+    let text: ReturnType<typeof captureGraphText>;
+    try {
+      cy.batch(() => {
+        labels.style('text-opacity', 0);
+        parents.style({
           'background-opacity': palette.parentBackgroundOpacity,
           'border-opacity': palette.parentBorderOpacity,
         });
-        styledParentIds.push(p.id());
       });
-    });
-
-    let dataUrl: string;
-    try {
+      bb = cy.elements().boundingBox();
       dataUrl = cy.png({ full: true, scale: 2, bg: palette.pngBackground });
+      text = captureGraphText(cy);
     } finally {
       cy.batch(() => {
-        savedEdgeLabels.forEach((orig, id) => {
-          cy.getElementById(id).data('label', orig);
-        });
-        savedNodeLabels.forEach((orig, id) => {
-          cy.getElementById(id).data('label', orig);
-        });
-        styledEdgeIds.forEach((id) => {
-          cy.getElementById(id).removeStyle(
-            'font-size font-weight line-height text-background-padding text-margin-y color text-background-color'
-          );
-        });
-        styledNodeIds.forEach((id) => {
-          cy.getElementById(id).removeStyle('font-size line-height');
-        });
-        styledParentIds.forEach((id) => {
-          cy.getElementById(id).removeStyle('background-opacity border-opacity');
-        });
+        labels.removeStyle('text-opacity');
+        parents.removeStyle('background-opacity border-opacity');
       });
     }
 
@@ -325,7 +266,6 @@ export function useCytoscape(
       .filter((t) => t.visible)
       .flatMap((t) => (t.labels ?? []).map((label) => ({ traceId: t.id, label })));
 
-    const bb = cy.elements().boundingBox();
     const dpr = window.devicePixelRatio ?? 1;
     const effectiveScale = 2 * dpr;
 
@@ -339,7 +279,9 @@ export function useCytoscape(
     const baseCanvas = document.createElement('canvas');
     baseCanvas.width = baseImg.width;
     baseCanvas.height = baseImg.height;
-    baseCanvas.getContext('2d')!.drawImage(baseImg, 0, 0);
+    const ctx = baseCanvas.getContext('2d')!;
+    ctx.drawImage(baseImg, 0, 0);
+    drawGraphText(ctx, text, palette, bb, effectiveScale);
 
     // Build an overlay-sized canvas. If there are no labels, the overlay is just
     // a transparent canvas sized to bb + 2 * padding — composeExport draws the

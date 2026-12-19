@@ -1,4 +1,4 @@
-import { renderChronologyBody, renderChronologyCsv } from './chronology';
+import { renderChronology, renderChronologyBody, renderChronologyCsv } from './chronology';
 import type { ChronologyData } from '../../productions/chronology-schema';
 
 const baseData: ChronologyData = {
@@ -82,4 +82,13 @@ describe('renderChronologyCsv', () => {
     expect(csv).toContain('https://x.example/tx');
     expect(csv).toContain('0xtest');
   });
+});
+
+it('keeps entries together and allows long link text to wrap within the source column', () => {
+  const html = renderChronology('Title', baseData);
+  expect(html).toContain('.chronology tr { break-inside: avoid');
+  expect(html).toContain('class="chronology-link"');
+  expect(html).toContain('overflow-wrap: anywhere');
+  expect(html).toContain('class="chronology-date"');
+  expect(html).not.toContain('font-family:monospace');
 });

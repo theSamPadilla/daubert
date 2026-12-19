@@ -59,7 +59,7 @@ export function SelectionDetailsPanel(props: SelectionDetailsPanelProps) {
   const title = selectedItem.type === 'wallet' ? 'Address'
     : selectedItem.type === 'scriptRun' ? 'Script'
     : selectedItem.type === 'aggregatedEdge' ? 'Aggregated Transactions'
-    : selectedItem.type === 'txJunction' ? 'Transaction Junction'
+    : selectedItem.type === 'txJunction' ? 'Bitcoin Transaction'
     : selectedItem.type;
 
   return (
@@ -67,7 +67,8 @@ export function SelectionDetailsPanel(props: SelectionDetailsPanelProps) {
       title={`${title} Details`}
       onClose={() => { setSelectedItem(null); graphRef.current?.unselectAll(); }}
       className="absolute bottom-4 left-4"
-      width="w-[420px]"
+      opaque={selectedItem.type === 'txJunction'}
+      width="w-[420px] max-w-[calc(100%-2rem)]"
       actions={canMutate && selectedItem.type === 'wallet' ? (
         <WalletHeaderActions
           wallet={selectedItem.data as WalletNode}

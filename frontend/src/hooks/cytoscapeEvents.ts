@@ -1,4 +1,4 @@
-import type { Core, EventObject } from 'cytoscape';
+import type { Core, EventObject, NodeSingular } from 'cytoscape';
 import type { CytoscapeCallbacks, FocusItem } from './useCytoscape';
 
 export interface SelectionSnapshot {
@@ -16,6 +16,12 @@ export function bindCytoscapeEvents(cy: Core, getters: CytoscapeEventGetters): (
   // Capture each handler so we can selectively cy.off(event, handler).
   // Do NOT call cy.removeAllListeners() — useCytoscapeOverlays registers
   // cy.on('render', ...) and we'd tear that down too.
+
+  // React owns selection. Cytoscape builds its drag set from native selection
+  // BEFORE grab/tapstart, so clearing it in a grab handler is already too late.
+  const wasUnselectable = cy.autounselectify();
+  cy.elements(':selected').unselect();
+  cy.autounselectify(true);
 
   // ── Node tap ─────────────────────────────────────────────────────────
   const onTapNode = (event: EventObject) => {
@@ -134,79 +140,54 @@ export function bindCytoscapeEvents(cy: Core, getters: CytoscapeEventGetters): (
   };
 
   // ── Box / rubber-band selection ───────────────────────────────────────
-  // Shift+drag is additive: merge box-selected nodes & edges with the current
-  // React selection arrays. No heuristic clearing — mixed node+edge selections
-  // are allowed and the React layer decides what to render.
-  const onBoxEnd = () => {
-    // Cytoscape may not have applied :selected to elements yet when boxend
-    // fires. Defer one frame to let the selection state settle.
-    requestAnimationFrame(() => {
-    const nativelyNodes = cy.nodes(':selected').filter((n: any) => !n.isParent() || n.data('isGroup'));
-    const nativelyEdges = cy.edges(':selected');
-    cy.elements().unselect();
-    if (nativelyNodes.length === 0 && nativelyEdges.length === 0) return;
-
+  // The renderer emits one 'box' per hit even for unselectable elements.
+  // Collect those hits directly without ever arming a native group drag.
+  const boxNodes = new Map<string, string>();
+  const boxEdges = new Set<string>();
+  let pendingFrame: number | undefined;
+  const commitBox = () => {
+    pendingFrame = undefined;
     const selection = getters.getSelection();
-    const existingNodeIds = new Set(selection.nodeIds.map((n) => n.id));
-    const newNodes: { id: string; traceId: string }[] = [];
-    nativelyNodes.forEach((n: any) => {
-      const id = n.data('id');
-      if (!existingNodeIds.has(id)) {
-        newNodes.push({ id, traceId: n.data('traceId') || n.data('parent') });
-      }
-    });
-    const nextNodeIds = [...selection.nodeIds, ...newNodes];
-
-    const existingEdgeIds = new Set(selection.edgeIds);
-    const newEdges: string[] = [];
-    nativelyEdges.forEach((e: any) => {
-      const id = e.data('id');
-      if (!existingEdgeIds.has(id)) newEdges.push(id);
-    });
-    const nextEdgeIds = [...selection.edgeIds, ...newEdges];
-
-    // Paint immediately so the user sees feedback before the React cycle
-    // completes. The paint effect will re-paint from refs after render,
-    // but this gives instant visual feedback.
-    nextNodeIds.forEach(({ id }) => {
-      const el = cy.getElementById(id);
-      if (el.length) el.addClass('cy-sel');
-    });
-    nextEdgeIds.forEach((id) => {
-      const el = cy.getElementById(id);
-      if (el.length) el.addClass('cy-sel');
-    });
-
-    // Multi-select clears the focus panel.
+    const nodeIds = new Map(selection.nodeIds.map(n => [n.id, n.traceId]));
+    boxNodes.forEach((traceId, id) => nodeIds.set(id, traceId));
+    const edgeIds = new Set([...selection.edgeIds, ...boxEdges]);
+    boxNodes.clear();
+    boxEdges.clear();
     getters.getCallbacks().onSelectionChange?.({
-      nodeIds: nextNodeIds,
-      edgeIds: nextEdgeIds,
+      nodeIds: Array.from(nodeIds, ([id, traceId]) => ({ id, traceId })),
+      edgeIds: [...edgeIds],
       focusItem: null,
     });
-    }); // end requestAnimationFrame
+  };
+  const onBox = (event: EventObject) => {
+    const item = event.target;
+    if (item.isEdge()) {
+      boxEdges.add(item.id());
+    } else {
+      if (item.isParent() && !item.data('isGroup')) return;
+      boxNodes.set(item.id(), item.data('traceId') || item.data('parent'));
+    }
+    if (pendingFrame === undefined) pendingFrame = requestAnimationFrame(commitBox);
   };
 
-  // Drag handler
-  const onDragFreeNode = (event: EventObject) => {
-    const node = event.target;
-    if (node.isParent()) {
-      // Expanded compound (group/trace) dragged — children move with it but
-      // don't fire their own dragfree events. Save all leaf descendants.
-      node.descendants().not(':parent').forEach((child: any) => {
-        const pos = child.position();
-        getters.getCallbacks().onNodeDrag?.(child.data('id'), { x: pos.x, y: pos.y });
-      });
-      return;
-    }
+  // Only persist the grabbed target. A compound also emits dragfree for
+  // each descendant, so use dragfreeon to avoid processing them twice.
+  const saveLeaf = (node: NodeSingular) => {
+    const { x, y } = node.position();
+    const callbacks = getters.getCallbacks();
     if (node.data('isCollapsedGroup')) {
-      // Collapsed group is a leaf placeholder — delegate to page.tsx which
-      // knows the member nodes and can apply the offset to each.
-      const pos = node.position();
-      getters.getCallbacks().onGroupDrag?.(node.data('id'), { x: pos.x, y: pos.y });
-      return;
+      callbacks.onGroupDrag?.(node.id(), { x, y });
+    } else {
+      callbacks.onNodeDrag?.(node.id(), { x, y });
     }
-    const pos = node.position();
-    getters.getCallbacks().onNodeDrag?.(node.data('id'), { x: pos.x, y: pos.y });
+  };
+  const onDragFreeNode = (event: EventObject) => {
+    const node: NodeSingular = event.target;
+    if (node.isParent()) {
+      node.descendants().not(':parent').forEach(saveLeaf);
+    } else {
+      saveLeaf(node);
+    }
   };
 
   // Context menu handlers
@@ -261,8 +242,8 @@ export function bindCytoscapeEvents(cy: Core, getters: CytoscapeEventGetters): (
   cy.on('tap', 'node', onTapNode);
   cy.on('tap', 'edge', onTapEdge);
   cy.on('tap', onTapBackground);
-  cy.on('boxend', onBoxEnd);
-  cy.on('dragfree', 'node', onDragFreeNode);
+  cy.on('box', 'node, edge', onBox);
+  cy.on('dragfreeon', 'node', onDragFreeNode);
   cy.on('cxttap', 'node', onCxtTapNode);
   cy.on('cxttap', 'edge', onCxtTapEdge);
   cy.on('cxttap', onCxtTapBackground);
@@ -273,8 +254,10 @@ export function bindCytoscapeEvents(cy: Core, getters: CytoscapeEventGetters): (
     cy.off('tap', 'node', onTapNode);
     cy.off('tap', 'edge', onTapEdge);
     cy.off('tap', onTapBackground);
-    cy.off('boxend', onBoxEnd);
-    cy.off('dragfree', 'node', onDragFreeNode);
+    cy.off('box', 'node, edge', onBox);
+    if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
+    cy.autounselectify(wasUnselectable);
+    cy.off('dragfreeon', 'node', onDragFreeNode);
     cy.off('cxttap', 'node', onCxtTapNode);
     cy.off('cxttap', 'edge', onCxtTapEdge);
     cy.off('cxttap', onCxtTapBackground);

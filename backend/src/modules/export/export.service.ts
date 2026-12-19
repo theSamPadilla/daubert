@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { accessSync } from 'fs';
+import { accessSync, existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { PDFDocument } from 'pdf-lib';
 import puppeteer, { Browser } from 'puppeteer-core';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -69,6 +70,43 @@ export class ExportService implements OnModuleDestroy {
       const browser = await this.browserPromise;
       this.browserPromise = null;
       await browser.close();
+    }
+  }
+
+  // Only execute the bundled first-party renderer on a blank, isolated page.
+  // Case fields are passed as structured arguments, never injected as HTML or JS.
+  async graphPng(
+    saved: unknown,
+    theme: 'dark' | 'light',
+    addresses: unknown[],
+  ): Promise<string> {
+    const path = join(process.cwd(), 'dist/graph.js');
+    const script = existsSync(path) || process.env.NODE_ENV === 'production'
+      ? readFileSync(path, 'utf8')
+      : (await import('esbuild')).buildSync({
+          entryPoints: ['scripts/generated/graph.mjs'], bundle: true, write: false,
+          minify: true, globalName: 'DaubertGraph',
+        }).outputFiles[0].text;
+    const browser = await this.getBrowser();
+    const context = await browser.createBrowserContext();
+    try {
+      const page = await context.newPage();
+      await page.setRequestInterception(true);
+      page.on('request', request => {
+        if (request.url().startsWith('data:')) void request.continue();
+        else void request.abort();
+      });
+      await page.emulateTimezone('UTC');
+      await page.setContent('<!doctype html><style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif}</style><body></body>');
+      await page.addScriptTag({ content: script });
+      const png: string = await page.evaluate(
+        (inv, palette, rows) => (window as any).DaubertGraph.render(inv, palette, rows),
+        saved, theme, addresses,
+      );
+      if (!png.startsWith('data:image/png;base64,')) throw new Error('Invalid graph image');
+      return png;
+    } finally {
+      await context.close();
     }
   }
 

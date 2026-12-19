@@ -13,10 +13,11 @@ export function contrastTextColor(hex: string): string {
 }
 
 const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// Graph dates must agree across viewers and the offline export renderer.
 export function formatShortDate(ts: string | number): string {
   const d = parseTimestamp(ts);
   if (isNaN(d.getTime())) return '';
-  return `${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  return `${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
 export const CYTOSCAPE_STYLE: cytoscape.StylesheetStyle[] = [

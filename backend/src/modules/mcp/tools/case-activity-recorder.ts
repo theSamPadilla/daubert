@@ -16,6 +16,8 @@ export const MCP_CASE_TOOLS: Record<string, CaseRef> = {
   get_case: { arg: 'caseId' },
   list_investigations: { arg: 'caseId' },
   get_case_data: { arg: 'caseId' },
+  export_graph: { arg: 'caseId' },
+  export_chronology: { arg: 'caseId' },
   read_production: { arg: 'caseId' },
   get_investigation: { arg: 'caseId' },
   list_data_room_files: { arg: 'caseId' },

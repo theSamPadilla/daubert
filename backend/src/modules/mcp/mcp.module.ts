@@ -57,6 +57,8 @@ import { AddressClassificationsModule } from '../address-classifications/address
 import { OAuthModule } from '../oauth/oauth.module';
 import { CaseActivityModule } from '../case-activity/case-activity.module';
 import { McpAuthHelper } from './mcp-auth.helper';
+import { ExportModule } from '../export/export.module';
+import { ExportToolsService } from './tools/export-tools';
 import { McpController } from './mcp.controller';
 import { McpToolsService } from './mcp.tools';
 import { NavigateToolsService } from './tools/navigate-tools';
@@ -68,6 +70,7 @@ import { McpActivityRecorder } from './tools/case-activity-recorder';
 
 @Module({
   imports: [
+    ExportModule,
     OAuthModule,          // exports OAuthService + McpThrottleService
     TypeOrmModule.forFeature([
       OrganizationMemberEntity,
@@ -95,6 +98,7 @@ import { McpActivityRecorder } from './tools/case-activity-recorder';
     McpToolsService,
     NavigateToolsService,
     ReadToolsService,
+    ExportToolsService,
     BlockchainToolsService,
     WriteToolsService,
     AgentAuditService,

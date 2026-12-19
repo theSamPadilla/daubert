@@ -81,6 +81,22 @@ describe('ExportService (Puppeteer integration)', () => {
     expect(result.subarray(1, 4).toString('ascii')).toBe('PNG');
   });
 
+  it('renders a saved graph offline and embeds its image as a single PDF page', async () => {
+    if (!chromeAvailable) return;
+    const png = await service.graphPng({
+      id: 'investigation', name: 'Test',
+      traces: [{ id: 'trace', name: 'Transfers', visible: true, data: {
+        nodes: [
+          { id: 'a', label: 'Sender', chain: 'bitcoin', address: 'one', position: { x: 100, y: 50 } },
+          { id: 'b', label: 'Recipient', chain: 'bitcoin', address: 'two', position: { x: 350, y: 50 } },
+        ],
+        edges: [{ id: 'edge', from: 'a', to: 'b', amount: '1', token: 'BTC', timestamp: 1680000000 }],
+      } }],
+    }, 'light', []);
+    expect(png).toMatch(/^data:image\/png;base64,iVBOR/);
+    expect(await service.pdfPageCount(await service.pngToPdf(png))).toBe(1);
+  }, 30_000);
+
   it('htmlToDocx returns a DOCX Buffer', async () => {
     const result = await service.htmlToDocx('<p>Hello <strong>world</strong></p>');
     expect(Buffer.isBuffer(result)).toBe(true);

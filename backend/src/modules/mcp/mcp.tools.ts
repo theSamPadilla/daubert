@@ -27,6 +27,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { AuthSuccess } from './mcp-auth.helper';
 import { NavigateToolsService } from './tools/navigate-tools';
+import { ExportToolsService } from './tools/export-tools';
 import { ReadToolsService } from './tools/read-tools';
 import { BlockchainToolsService } from './tools/blockchain-tools';
 import { WriteToolsService } from './tools/write-tools';
@@ -54,6 +55,7 @@ export class McpToolsService {
     private readonly read: ReadToolsService,
     private readonly blockchain: BlockchainToolsService,
     private readonly write: WriteToolsService,
+    private readonly exportsService: ExportToolsService,
     private readonly activityRecorder: McpActivityRecorder,
   ) {}
 
@@ -69,6 +71,7 @@ export class McpToolsService {
     const recorded = this.activityRecorder.wrap(server, auth);
     this.navigate.registerAll(recorded, auth);
     this.read.registerAll(recorded, auth);
+    this.exportsService.registerAll(recorded, auth);
     this.blockchain.registerAll(recorded, auth);
     this.write.registerAll(recorded, auth);
   }

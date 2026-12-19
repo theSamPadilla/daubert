@@ -33,6 +33,8 @@ You operate inside one organization. Cases, investigations, and traces all belon
 |------|-------------|
 | `get_case_data` | Get an aggregated case overview: investigations (with trace counts), productions (name + type), and the data-room file manifest |
 | `get_investigation` | Read investigation graph data (nodes/edges/groups/bundles). Summaries without `investigationId`; full slimmed graph with it. Optional `address`/`token` filters. Requires viewer access. |
+| `export_graph` | Export the visible saved graph with `caseId` and `investigationId`. Choose PNG or PDF. Dates use UTC. |
+| `export_chronology` | Export a saved chronology with `caseId` and `productionId`. Choose PDF, PNG or CSV. |
 | `read_production` | Read the content of a production (report/chart/chronology/declaration/redline) |
 | `query_labeled_entities` | Search for wallet nodes with a given label across an investigation |
 | `get_skill` | Retrieve a skill document by name (workflow guidance for this agent) |

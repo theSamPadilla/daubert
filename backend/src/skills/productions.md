@@ -9,6 +9,10 @@ Productions are deliverables attached to a case. Use the `create_production`, `r
 
 For reviewing or redlining an existing draft document (a brief, memo, or expert declaration someone else wrote) against the case record, use the `redline` production type — see the `redlining` skill instead of this one.
 
+## Exporting a chronology
+
+Use `export_chronology` with `caseId` and `productionId`. Set `format` to `pdf` (default), `png` or `csv`. PDF `orientation` defaults to `portrait` and can be set to `landscape`. The first block gives the filename, MIME type and byte count. Save the image data or embedded resource blob directly. The file limit is 5 MB. Source links in saved rows appear in exports. Check them before sharing the document.
+
 ## Reports
 
 Reports store HTML content rendered in a TipTap WYSIWYG editor.

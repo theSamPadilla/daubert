@@ -21,6 +21,7 @@ import * as skillRegistry from '../../skills/skill-registry';
 import { McpToolsService } from './mcp.tools';
 import type { AuthSuccess } from './mcp-auth.helper';
 import { NavigateToolsService } from './tools/navigate-tools';
+import { ExportToolsService } from './tools/export-tools';
 import { ReadToolsService } from './tools/read-tools';
 import { BlockchainToolsService } from './tools/blockchain-tools';
 import { WriteToolsService } from './tools/write-tools';
@@ -50,7 +51,7 @@ const AUTH: AuthSuccess = {
 function buildService(): McpToolsService {
   const noopService = { registerAll: jest.fn() } as any;
   const passThroughRecorder = { wrap: (s: unknown) => s } as any;
-  return new McpToolsService(noopService, noopService, noopService, noopService, passThroughRecorder);
+  return new McpToolsService(noopService, noopService, noopService, noopService, noopService, passThroughRecorder);
 }
 
 /**
@@ -196,6 +197,7 @@ describe('McpToolsService.registerForScope activity classification', () => {
       new ReadToolsService(a, a, a, a, a, a, a, a),
       new BlockchainToolsService(a),
       new WriteToolsService(a, a, a, a, a),
+      new ExportToolsService(a, a, a, a, a, a),
       { wrap: (s: unknown) => s } as any,
     );
 

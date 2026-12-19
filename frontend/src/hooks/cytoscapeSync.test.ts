@@ -1,3 +1,4 @@
+import { formatShortDate } from './cytoscapeStyle';
 import { syncCytoscape } from './cytoscapeSync';
 import { makeFakeCy } from './__test-utils__/fakeCytoscape';
 import type {
@@ -593,4 +594,10 @@ describe('syncCytoscape', () => {
       expect(() => syncCytoscape(makeFakeCy(), inv([trace('trace-a', { nodes: [a1, a2], edges: [e1] })]))).not.toThrow();
     });
   });
+});
+
+it('uses the same UTC date for graph transfers across time zones and year boundaries', () => {
+  expect(formatShortDate('2011-10-26T23:17:31-07:00')).toBe('Oct 27, 2011');
+  expect(formatShortDate('2020-01-01T00:05:00+05:00')).toBe('Dec 31, 2019');
+  expect(formatShortDate('')).toBe('');
 });

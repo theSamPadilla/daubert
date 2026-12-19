@@ -7,6 +7,12 @@ description: How to add, edit, and delete nodes, edges, and groups in the invest
 
 Add, edit, and delete wallet nodes, transaction edges, and groups in the investigation graph by writing scripts that call the backend API.
 
+## Exporting the graph
+
+Call `export_graph` with `caseId`, `investigationId`, `format` (`png` or `pdf`), and optionally `theme` (`dark` or `light`) and PDF `orientation` (`landscape` or `portrait`). The defaults are dark PNG and landscape for PDF. The renderer uses saved positions, visible traces, colors and labels. Graph dates use UTC. Save pending edits before exporting.
+
+The first block describes the file. Save the PNG image data or the embedded PDF resource blob using the returned filename. The resource URI is an identifier. No public link is created. The connector accepts up to 5,000 visible nodes and edges combined, 16 million rendered pixels and a 5 MB result.
+
 ## Editing existing nodes over MCP
 
 Use `get_investigation` with the case ID, investigation ID and `includeNodeColors: true`. Match each address to its node ID in the intended trace. Editors can send up to 100 distinct node IDs in one `update_trace_nodes` call.

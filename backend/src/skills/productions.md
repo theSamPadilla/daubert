@@ -22,7 +22,7 @@ Use `type: "table"` for a standalone comparison, balance summary or inventory. D
 }
 ```
 
-Use text for every cell to preserve exact figures. Each row needs one cell per column. Use an empty string for a blank. Supply 1–24 nonempty headings and up to 2,000 rows. Omit the optional note and emphasis when unnecessary. Totals are entered values. The table does not recalculate them.
+Use text to preserve exact figures. For a clickable cell use an object like `{"label":"Record","url":"https://example.org/record"}` in a row or as the value for `table_set_cell`. Use absolute HTTP or HTTPS URLs. The table and PDF show linked labels. CSV retains the displayed text. Each row needs one cell per column. Use an empty string for a blank. Supply 1–24 nonempty headings and up to 2,000 rows. Omit the optional note and emphasis when unnecessary. Totals are entered values. The table does not recalculate them.
 
 Use `update_production` with `ops` for small edits. Both indexes start at zero.
 

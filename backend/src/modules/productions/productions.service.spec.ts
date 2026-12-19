@@ -104,6 +104,19 @@ describe('ProductionsService', () => {
       await expect(service.update('prod-1', { data: { content: 'stale report' } }, principal)).rejects.toThrow('Invalid table');
     });
 
+    it('allows linked labels in a table and rejects unsafe URLs before saving', async () => {
+      repo.findOneBy.mockResolvedValue(makeProduction({ type: ProductionType.TABLE, data }));
+      repo.save.mockImplementation(async (v: any) => v);
+      const op = { op: 'table_set_cell', row: 0, column: 0 };
+      for (const url of ['javascript:alert(1)', 'data:text/plain,x', '//example.org', 'https://']) {
+        await expect(service.update('prod-1', { ops: [{ ...op, value: { label: 'BTC', url } }] }, principal)).rejects.toThrow();
+      }
+      expect(repo.save).not.toHaveBeenCalled();
+      const value = { label: 'BTC', url: 'https://example.org/coin' };
+      const result = await service.update('prod-1', { ops: [{ ...op, value }] }, principal);
+      expect(result.data.rows).toEqual([[value, '1.00000000']]);
+    });
+
     it('applies cell edits atomically and retains exact text values', async () => {
       repo.findOneBy.mockResolvedValue(makeProduction({ type: ProductionType.TABLE, data }));
       repo.save.mockImplementation(async (v: any) => v);

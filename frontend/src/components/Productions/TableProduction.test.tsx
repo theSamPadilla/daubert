@@ -43,3 +43,25 @@ it('edits headers, values and structure, preserving the draft if the save fails'
     columns: ['Asset', 'Amount'], rows: [['BTC', '0.12340000']], note: 'Preliminary',
   } });
 });
+
+it('displays linked labels, rejects unsafe links and preserves editable URL targets', async () => {
+  const value = { label: 'Coin', url: 'https://example.org/key' };
+  const linked = { ...production, data: { columns: ['Key'], rows: [[value]] } };
+  const updated = jest.fn();
+  (apiClient.updateProduction as jest.Mock).mockClear().mockResolvedValueOnce(linked);
+  render(<TableProduction production={linked} onUpdate={updated} />);
+  const anchor = screen.getByRole('link', { name: 'Coin' });
+  expect(anchor.getAttribute('href')).toBe(value.url);
+  expect(anchor.getAttribute('rel')).toContain('noreferrer');
+  fireEvent.click(screen.getByText('Edit table'));
+  fireEvent.click(screen.getByLabelText('Remove link Row 1, column 1'));
+  fireEvent.click(screen.getByLabelText('Add link Row 1, column 1'));
+  const url = screen.getByLabelText('URL Row 1, column 1');
+  fireEvent.change(url, { target: { value: 'javascript:alert(1)' } });
+  fireEvent.click(screen.getByText('Save table'));
+  expect(apiClient.updateProduction).not.toHaveBeenCalled();
+  fireEvent.change(url, { target: { value: value.url } });
+  fireEvent.click(screen.getByText('Save table'));
+  await waitFor(() => expect(updated).toHaveBeenCalledWith(linked));
+  expect(apiClient.updateProduction).toHaveBeenCalledWith('p', { data: linked.data });
+});

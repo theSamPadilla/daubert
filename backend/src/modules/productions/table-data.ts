@@ -2,7 +2,14 @@ import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 
 // Preserve formatted values (including leading zeroes and BTC precision) as text.
-const row = z.array(z.string().max(4000)).max(24);
+const cell = z.union([
+  z.string().max(4000),
+  z.object({
+    label: z.string().max(4000).regex(/\S/),
+    url: z.string().max(2048).regex(/^https?:\/\/[^\s\\]+$/i).url(),
+  }).strict(),
+]);
+const row = z.array(cell).max(24);
 const schema = z.object({
   columns: z.array(z.string().trim().min(1).max(120)).min(1).max(24),
   rows: z.array(row).max(2000),
@@ -33,7 +40,7 @@ export function createTable(input: Record<string, unknown>) {
 const edit = z.discriminatedUnion('op', [
   z.object({ op: z.literal('table_append'), rows: z.array(row).min(1).max(2000) }).strict(),
   z.object({ op: z.literal('table_set_cell'), row: z.number().int().nonnegative(),
-    column: z.number().int().nonnegative(), value: z.string().max(4000) }).strict(),
+    column: z.number().int().nonnegative(), value: cell }).strict(),
 ]);
 
 export function editTable(input: unknown, ops: unknown[]): TableData {

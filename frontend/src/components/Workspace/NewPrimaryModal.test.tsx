@@ -39,7 +39,8 @@ describe('NewPrimaryModal production type picker', () => {
   it('lists every production type as a radio option, with report selected', async () => {
     await renderModal();
     const options = screen.getAllByRole('radio');
-    expect(options).toHaveLength(5);
+    expect(options).toHaveLength(6);
+    expect(screen.getByRole('radio', { name: /^Table/ })).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Report/ }).getAttribute('aria-checked')).toBe('true');
   });
 

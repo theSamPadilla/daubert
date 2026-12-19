@@ -6,6 +6,7 @@ import { ProductionEntity, ProductionType } from '../../database/entities/produc
 import { CaseAccessService } from '../auth/case-access.service';
 import { AccessPrincipal } from '../auth/access-principal';
 import { CaseRole } from '../../database/entities/case-member.entity';
+import { createTable, editTable, parseTable } from './table-data';
 import { CreateProductionDto } from './dto/create-production.dto';
 import { UpdateProductionDto } from './dto/update-production.dto';
 import { HighlightColor, isHighlightColor } from './chronology-highlights';
@@ -126,7 +127,9 @@ export class ProductionsService {
   async create(caseId: string, dto: CreateProductionDto, principal: AccessPrincipal) {
     await this.caseAccess.assertRole(principal, caseId, 'editor');
     let data: Record<string, unknown>;
-    if (dto.type === ProductionType.CHRONOLOGY) {
+    if (dto.type === ProductionType.TABLE) {
+      data = createTable(dto.data);
+    } else if (dto.type === ProductionType.CHRONOLOGY) {
       data = seedChronologyData(dto.data as Record<string, unknown> | undefined) as unknown as Record<string, unknown>;
     } else if (dto.type === ProductionType.DECLARATION) {
       data = seedDeclarationData(dto.data as Partial<DeclarationData> | undefined) as unknown as Record<string, unknown>;
@@ -165,11 +168,23 @@ export class ProductionsService {
       throw new BadRequestException('cannot change a production type to or from "redline"');
     }
 
+    // Explicit single-step conversion preserves the production ID, case and links.
+    if (dto.ops?.some(op => op?.op === 'report_to_table')) {
+      if (production.type !== ProductionType.REPORT || dto.ops.length !== 1 || dto.type !== undefined) {
+        throw new BadRequestException('report_to_table must be the only operation on a report.');
+      }
+      const data = parseTable(dto.ops[0].data);
+      return this.repo.save({ ...production, name: dto.name ?? production.name, type: ProductionType.TABLE, data });
+    }
+    if (dto.type !== undefined && dto.type !== production.type &&
+        (dto.type === ProductionType.TABLE || production.type === ProductionType.TABLE)) {
+      throw new BadRequestException('Use report_to_table to convert a report to a table.');
+    }
     if (dto.name !== undefined) production.name = dto.name;
     if (dto.type !== undefined) production.type = dto.type;
 
     if (dto.data !== undefined) {
-      production.data = dto.data;
+      production.data = production.type === ProductionType.TABLE ? parseTable(dto.data) : dto.data;
     } else if (dto.ops !== undefined) {
       const actorUserId = 'userId' in principal ? principal.userId : 'system';
       production.data = applyOps(production.type, production.data ?? {}, dto.ops, actorUserId);
@@ -192,6 +207,7 @@ function applyOps(
   rawOps: Record<string, unknown>[],
   actorUserId: string,
 ): Record<string, unknown> {
+  if (type === ProductionType.TABLE) return editTable(initial, rawOps);
   let data: Record<string, unknown> = { ...initial };
   rawOps.forEach((raw, i) => {
     const op = parseOp(raw, i);

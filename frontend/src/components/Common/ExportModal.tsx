@@ -11,12 +11,13 @@ import {
   type FontFamily, type FontSize, type Orientation, type RenderOptions,
 } from '@/lib/exportRenderOptions';
 
-export type ExportKind = 'graph' | 'chart' | 'chronology' | 'report' | 'exhibit' | 'declaration' | 'redline';
+export type ExportKind = 'graph' | 'chart' | 'table' | 'chronology' | 'report' | 'exhibit' | 'declaration' | 'redline';
 export type ExportFormat = 'pdf' | 'png' | 'docx' | 'csv';
 
 const FORMATS_BY_KIND: Record<ExportKind, ExportFormat[]> = {
   graph:       ['pdf', 'png'],
   chart:       ['pdf', 'png'],
+  table:       ['pdf', 'png', 'csv'],
   chronology:  ['pdf', 'png', 'csv'],
   report:      ['pdf', 'docx'],
   exhibit:     ['pdf'],
@@ -78,11 +79,11 @@ export function ExportModal({ open, onClose, kind, defaultFilename, onExport, pr
   // Typography (font family + size) applies to rendered text exports — reports,
   // chronologies, and exhibits. Charts and graphs render as rasters so font CSS
   // would be inert; CSV is plain data with no rendering layer.
-  const showTypography = (kind === 'report' || kind === 'chronology' || kind === 'exhibit') && format !== 'csv';
+  const showTypography = (kind === 'report' || kind === 'table' || kind === 'chronology' || kind === 'exhibit') && format !== 'csv';
   // Orientation matters for chronology PDF (table flow) and graph PDF (page
   // shape for the snapshot). Reports stay portrait; charts always land
   // landscape; exhibit per-item orientation is deferred (see CLAUDE.md).
-  const showOrientation = format === 'pdf' && (kind === 'chronology' || kind === 'graph');
+  const showOrientation = format === 'pdf' && (kind === 'table' || kind === 'chronology' || kind === 'graph');
 
   const submit = async () => {
     setBusy(true);

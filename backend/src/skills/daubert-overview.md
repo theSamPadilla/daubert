@@ -12,7 +12,7 @@ Daubert is a blockchain-transaction investigation tool. It organizes work as:
 - **Cases** — a top-level container for an investigation (e.g. "FTX fraud", "Ronin Bridge hack")
 - **Investigations** — workspaces inside a case, each containing one or more **traces**
 - **Traces** — graph layers within an investigation. Each trace holds wallet nodes and transaction edges
-- **Productions** — deliverables attached to a case: HTML reports, Chart.js charts, chronologies, declarations, and redlines
+- **Productions** — deliverables attached to a case: HTML reports, standalone tables, Chart.js charts, chronologies, declarations, and redlines
 - **Data room** — file storage for a case (PDFs, CSVs, supporting documents)
 
 You operate inside one organization. Cases, investigations, and traces all belong to that organization. Your access to each case is bounded by your role on it (see Access Model below).
@@ -34,6 +34,7 @@ You operate inside one organization. Cases, investigations, and traces all belon
 | `get_case_data` | Get an aggregated case overview: investigations (with trace counts), productions (name + type), and the data-room file manifest |
 | `get_investigation` | Read investigation graph data (nodes/edges/groups/bundles). Summaries without `investigationId`; full slimmed graph with it. Optional `address`/`token` filters. Requires viewer access. |
 | `export_graph` | Export the visible saved graph with `caseId` and `investigationId`. Choose PNG or PDF. Dates use UTC. |
+| `export_table` | Export a saved table with `caseId` and `productionId` as PDF, PNG or CSV. |
 | `export_chronology` | Export a saved chronology with `caseId` and `productionId`. Choose PDF, PNG or CSV. |
 | `read_production` | Read the content of a production (report/chart/chronology/declaration/redline) |
 | `query_labeled_entities` | Search for wallet nodes with a given label across an investigation |

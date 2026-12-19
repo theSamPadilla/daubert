@@ -79,6 +79,43 @@ describe('ProductionsService', () => {
 
   // ── findAllForCase ──────────────────────────────────────────────────
 
+  describe('standalone tables', () => {
+    const data = { columns: ['Asset', 'Balance'], rows: [['BTC', '1.00000000']] };
+
+    it('seeds editable headers and rejects mismatched row lengths', async () => {
+      repo.create.mockImplementation((v: any) => v);
+      repo.save.mockImplementation(async (v: any) => v);
+      const dto = { name: 'Balances', type: ProductionType.TABLE, data: {} };
+      const fresh = await service.create('case-1', dto, principal);
+      expect(fresh.data).toEqual({ columns: ['Item', 'Amount', 'Notes'], rows: [] });
+      await expect(service.create('case-1', { ...dto, data: { ...data, rows: [['BTC']] } }, principal))
+        .rejects.toThrow('one cell per column');
+    });
+
+    it('converts only a report with an explicit complete replacement, keeping the same ID', async () => {
+      repo.findOneBy.mockResolvedValue(makeProduction());
+      repo.save.mockImplementation(async (v: any) => v);
+      const dto = { ops: [{ op: 'report_to_table', data }] };
+      const converted = await service.update('prod-1', dto, principal);
+      expect(converted).toMatchObject({ type: 'table', data, id: 'prod-1', caseId: 'case-1', name: 'Test Report' });
+      expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(principal, 'case-1', 'editor');
+      repo.findOneBy.mockResolvedValue(converted);
+      await expect(service.update('prod-1', dto, principal)).rejects.toThrow('only operation on a report');
+      await expect(service.update('prod-1', { data: { content: 'stale report' } }, principal)).rejects.toThrow('Invalid table');
+    });
+
+    it('applies cell edits atomically and retains exact text values', async () => {
+      repo.findOneBy.mockResolvedValue(makeProduction({ type: ProductionType.TABLE, data }));
+      repo.save.mockImplementation(async (v: any) => v);
+      const add = { op: 'table_append', rows: [['Bank', '0']] };
+      const edit = { op: 'table_set_cell', row: 1, column: 1, value: '001' };
+      await expect(service.update('prod-1', { ops: [add, { ...edit, column: 8 }] }, principal)).rejects.toThrow('out of bounds');
+      expect(repo.save).not.toHaveBeenCalled();
+      const result = await service.update('prod-1', { ops: [add, edit] }, principal);
+      expect(result.data.rows).toEqual([['BTC', '1.00000000'], ['Bank', '001']]);
+    });
+  });
+
   describe('findAllForCase', () => {
     it('returns productions for a case (user principal)', async () => {
       const productions = [makeProduction(), makeProduction({ id: 'prod-2' })];

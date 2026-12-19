@@ -7,6 +7,7 @@ import { ExportService } from './export.service';
 import { ProductionsService } from '../productions/productions.service';
 import { InvestigationsService } from '../investigations/investigations.service';
 import { DataRoomService } from '../data-room/data-room.service';
+import { renderTable, renderTableBody, renderTableCsv } from './templates/table';
 import { renderReport } from './templates/report';
 import { renderChronology, renderChronologyCsv } from './templates/chronology';
 import { renderChart } from './templates/chart';
@@ -79,6 +80,7 @@ export class ExportController {
     const ALLOWED: Record<string, string[]> = {
       report:      ['pdf', 'docx'],
       chronology:  ['pdf', 'png', 'csv'],
+      table:       ['pdf', 'png', 'csv'],
       chart:       ['pdf'],          // png is client-side, never hits backend
       declaration: ['pdf', 'docx'],  // pdf = pleading-paper Puppeteer; docx = gutterless
       redline:     ['pdf', 'docx'],  // docx: tracked-changes gold path (source.kind 'docx') or reconstructed htmlToDocx (source.kind 'pdf')
@@ -91,8 +93,7 @@ export class ExportController {
     const filename = (body.filename || production.name || 'export').replace(/[^a-z0-9_-]/gi, '_').toLowerCase() || 'export';
 
     if (format === 'csv') {
-      // chronology is the only type that reaches here (ALLOWED gates it).
-      const csv = renderChronologyCsv(production.data as any);
+      const csv = production.type === 'table' ? renderTableCsv(production.data as any) : renderChronologyCsv(production.data as any);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}.csv"`);
       res.send(csv);
@@ -108,6 +109,9 @@ export class ExportController {
     switch (production.type) {
       case 'report':
         html = renderReport(production.name, data, renderOpts);
+        break;
+      case 'table':
+        html = renderTable(production.name, data, renderOpts);
         break;
       case 'chronology':
         html = renderChronology(production.name, data, renderOpts);
@@ -225,7 +229,7 @@ export class ExportController {
     // declaration branch above).
     let landscape = false;
     if (production.type === 'chart') landscape = true;
-    else if (production.type === 'chronology') landscape = orientation === 'landscape';
+    else if (production.type === 'chronology' || production.type === 'table') landscape = orientation === 'landscape';
 
     const pdfOptions =
       production.type === 'redline'
@@ -307,6 +311,9 @@ export class ExportController {
         switch (p.type) {
           case 'report':
             bodyHtml = renderReportBody(p.name, data);
+            break;
+          case 'table':
+            bodyHtml = renderTableBody(data);
             break;
           case 'chronology':
             bodyHtml = renderChronologyBody(p.name, data);

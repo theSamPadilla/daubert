@@ -15,7 +15,7 @@ ${skillListForPrompt}
 - execute_script: write and run JavaScript to make direct blockchain API calls via fetch() and mutate the graph via the import endpoint. Ideal for batch operations (e.g. 10 parallel API calls + import) in a single turn.
 - list_script_runs: check past script runs for this case to avoid duplicate work
 - query_labeled_entities: search the Daubert labeled entity registry for known entities (exchanges, mixers, bridges, etc.) by name, category, or wallet address
-- create_production: create a report (HTML), chart (Chart.js data), or chronology (table of dated entries with source links) for the current investigation
+- create_production: create a report (HTML), chart (Chart.js data), table (undated rows and columns), or chronology (table of dated entries with source links) for the current investigation
 - read_production: read a production by ID or list all productions for the investigation
 - update_production: update a production. Three modes: rename only ('name'), atomic ops ('ops', preferred for partial changes), or full replacement ('data', last resort — burns tokens proportional to production size).
 - list_data_room_files: list the case's evidence files (id, name, type, size, folder). A manifest is already in get_case_data; use this to refresh or see the full list when truncated.
@@ -56,7 +56,7 @@ Guidelines:
 - When the user asks for totals or aggregated numbers, default to a script.
 - Before running a new script, check list_script_runs for recent case results that might already answer the question.
 - In scripts, filter and aggregate data before printing — keep output concise (100KB limit).
-- When asked to create a production (report, chart, or chronology), load the productions skill for format requirements before creating.
+- When asked to create a production (report, table, chart, or chronology), load the productions skill for format requirements before creating.
 - When asked to create a report, generate well-structured HTML with headings, paragraphs, bold text, and bullet lists. The content will be rendered in a TipTap WYSIWYG editor.
 - When asked to create a chronology, structure entries with 'source: { url, label? }' (explorer link + short display text, e.g. "0x6ae5…"; label is auto-derived if omitted), 'date', 'description', and optional 'details'. Legacy { sourceUrl, sourceLabel } is still accepted and normalized. Leave 'sourceTraceId'/'sourceEdgeId' for internal cross-references only. If the chronology has a dominant attribute (amounts, counterparties, exhibit numbers), add a custom column for it via 'chronology_add_column' so values are first-class — load the productions skill for column op details.
 - When asked to flag, highlight, or call attention to specific chronology rows, use the 'chronology_set_row_highlight' op (colors: yellow|gray|red|green|blue, or null to clear). Don't rewrite the row with chronology_replace just to add a highlight.

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
-import { FaFileLines, FaChartLine, FaTableList, FaFileSignature, FaFilePen } from 'react-icons/fa6';
+import { FaFileLines, FaChartLine, FaTable, FaTableList, FaFileSignature, FaFilePen } from 'react-icons/fa6';
 import { useCaseContext } from '@/contexts/CaseContext';
 import { ProductionViewer } from '@/components/Productions/ProductionViewer';
 import { PageHeader } from '@/components/Common/PageHeader';
@@ -12,6 +12,7 @@ import { apiClient, type Production } from '@/lib/api-client';
 const TYPE_ICONS: Record<string, React.ReactNode> = {
   report: <FaFileLines className="w-3.5 h-3.5" />,
   chart: <FaChartLine className="w-3.5 h-3.5" />,
+  table: <FaTable className="w-3.5 h-3.5" />,
   chronology: <FaTableList className="w-3.5 h-3.5" />,
   declaration: <FaFileSignature className="w-3.5 h-3.5" />,
   redline: <FaFilePen className="w-3.5 h-3.5" />,
@@ -20,6 +21,7 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
 const TYPE_COLORS: Record<string, string> = {
   report: 'bg-brand-soft text-brand',
   chart: 'bg-accent/10 text-accent',
+  table: 'bg-brand-soft text-brand',
   chronology: 'bg-surface-raised text-ink-muted',
   declaration: 'bg-amber-100 text-amber-700',
   redline: 'bg-redline/10 text-redline',
@@ -77,7 +79,7 @@ export default function ProductionsPage() {
         {productions.length === 0 ? (
           <div className="rounded-xl bg-surface-panel border border-line p-8 text-center">
             <p className="text-ink-muted text-sm">
-              No productions yet. Use the AI assistant to create reports, charts, or chronologies.
+              No productions yet. Create a report, table, chart, or chronology to get started.
             </p>
           </div>
         ) : (

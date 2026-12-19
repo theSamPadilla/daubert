@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import {
   FaPlus, FaXmark, FaGripVertical,
-  FaFileLines, FaChartLine, FaTableList, FaDiagramProject, FaFileSignature,
+  FaFileLines, FaChartLine, FaTable, FaTableList, FaDiagramProject, FaFileSignature,
   FaLayerGroup, FaMoon, FaSun, FaRegFilePdf, FaRegFileImage,
 } from 'react-icons/fa6';
 import { apiClient, type DataRoomFile, type Investigation, type Production } from '@/lib/api-client';
@@ -19,6 +19,7 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
   investigation: <FaDiagramProject className="w-3.5 h-3.5" />,
   report: <FaFileLines className="w-3.5 h-3.5" />,
   chart: <FaChartLine className="w-3.5 h-3.5" />,
+  table: <FaTable className="w-3.5 h-3.5" />,
   chronology: <FaTableList className="w-3.5 h-3.5" />,
   declaration: <FaFileSignature className="w-3.5 h-3.5" />,
   PDF: <FaRegFilePdf className="w-3.5 h-3.5" />,
@@ -26,7 +27,7 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
 };
 
 /** Production types the exhibit endpoint can render; others would fail at export. */
-const EXHIBIT_PRODUCTION_TYPES = new Set(['report', 'chronology', 'chart']);
+const EXHIBIT_PRODUCTION_TYPES = new Set(['report', 'table', 'chronology', 'chart']);
 
 /** Data room types an exhibit carries verbatim (mirrors backend EXHIBIT_FILE_MIMES). */
 const EXHIBIT_FILE_MIMES = new Set(['application/pdf', 'image/png', 'image/jpeg']);
@@ -60,7 +61,7 @@ export function ExhibitBuilder({ open, onClose, caseId, caseName }: Props) {
   // Group the picker list by production type so reports/charts/chronologies
   // cluster together. Order chosen for narrative-first reading: reports
   // (written analysis) → chronologies (sequence of facts) → charts (visuals).
-  const PRODUCTION_TYPE_ORDER: Record<string, number> = { report: 0, chronology: 1, chart: 2 };
+  const PRODUCTION_TYPE_ORDER: Record<string, number> = { report: 0, table: 1, chronology: 2, chart: 3 };
   const sortedProductions = useMemo(() => {
     return productions.filter((p) => EXHIBIT_PRODUCTION_TYPES.has(p.type)).sort((a, b) => {
       const ta = PRODUCTION_TYPE_ORDER[a.type] ?? 99;

@@ -2281,7 +2281,7 @@ export interface components {
             nextCursor: string | null;
         };
         /** @enum {string} */
-        ProductionType: "report" | "chart" | "chronology" | "declaration" | "redline";
+        ProductionType: "report" | "chart" | "chronology" | "table" | "declaration" | "redline";
         Production: {
             /** Format: uuid */
             id: string;

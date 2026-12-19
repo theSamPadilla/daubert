@@ -7,6 +7,8 @@ import { InvestigationsService } from '../../investigations/investigations.servi
 import { ProductionsService } from '../../productions/productions.service';
 import type { ChronologyData } from '../../productions/chronology-schema';
 import { ExportService } from '../../export/export.service';
+import { renderTable, renderTableCsv } from '../../export/templates/table';
+import type { TableData } from '../../productions/table-data';
 import { renderChronology, renderChronologyCsv } from '../../export/templates/chronology';
 import { AddressClassificationsService, classificationKey, ChainAddressPair } from '../../address-classifications/address-classifications.service';
 import { LabeledEntitiesService } from '../../labeled-entities/labeled-entities.service';
@@ -92,29 +94,35 @@ export class ExportToolsService {
       }
     });
 
-    server.registerTool('export_chronology', {
-      description: 'Export a saved chronology as PDF (default, portrait), PNG or CSV. Returns file metadata and an embedded file or image up to 5 MB. Requires case viewer access.',
-      annotations,
-      inputSchema: {
-        caseId: z.string().uuid(), productionId: z.string().uuid(),
-        format: z.enum(['pdf', 'png', 'csv']).optional(), orientation,
-      },
-    }, async ({ caseId, productionId, format = 'pdf', orientation }) => {
-      try {
-        await this.access.assertRole(principal, caseId, 'viewer');
-        const item = await this.productions.findOne(productionId, principal);
-        if (item.caseId !== caseId) throw new NotFoundException('Production not found');
-        if (item.type !== 'chronology') throw new BadRequestException('Select a chronology production.');
-        const data = item.data as unknown as ChronologyData;
-        if (format === 'csv') return fileResult(item.id, item.name, format, Buffer.from(renderChronologyCsv(data)));
-        const html = renderChronology(item.name, data, { fontFamily: 'helvetica' });
-        const file = format === 'png'
-          ? await this.renderer.htmlToPng(html, { width: 1200 })
-          : await this.renderer.htmlToPdf(html, { landscape: orientation === 'landscape' });
-        return fileResult(item.id, item.name, format, file);
-      } catch (e) {
-        return errorResult(e);
-      }
-    });
+    for (const kind of ['chronology', 'table'] as const) {
+      server.registerTool('export_' + kind, {
+        description: 'Export a saved ' + kind + ' as PDF (default, portrait), PNG or CSV. Returns file metadata and an embedded file or image up to 5 MB. Requires case viewer access.',
+        annotations,
+        inputSchema: {
+          caseId: z.string().uuid(), productionId: z.string().uuid(),
+          format: z.enum(['pdf', 'png', 'csv']).optional(), orientation,
+        },
+      }, async ({ caseId, productionId, format = 'pdf', orientation }) => {
+        try {
+          await this.access.assertRole(principal, caseId, 'viewer');
+          const item = await this.productions.findOne(productionId, principal);
+          if (item.caseId !== caseId) throw new NotFoundException('Production not found');
+          if (item.type !== kind) throw new BadRequestException('Select a ' + kind + ' production.');
+          if (format === 'csv') {
+            const csv = kind === 'table' ? renderTableCsv(item.data as TableData)
+              : renderChronologyCsv(item.data as unknown as ChronologyData);
+            return fileResult(item.id, item.name, format, Buffer.from(csv));
+          }
+          const html = kind === 'table' ? renderTable(item.name, item.data as TableData, { fontFamily: 'helvetica' })
+            : renderChronology(item.name, item.data as unknown as ChronologyData, { fontFamily: 'helvetica' });
+          const file = format === 'png'
+            ? await this.renderer.htmlToPng(html, { width: 1200 })
+            : await this.renderer.htmlToPdf(html, { landscape: orientation === 'landscape' });
+          return fileResult(item.id, item.name, format, file);
+        } catch (e) {
+          return errorResult(e);
+        }
+      });
+    }
   }
 }

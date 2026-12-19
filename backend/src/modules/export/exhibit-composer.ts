@@ -1,3 +1,4 @@
+import { TABLE_STYLES } from './templates/table';
 import { BASE_STYLES, CHART_STYLES, CHRONOLOGY_STYLES, CSP_META, REPORT_STYLES } from './templates/styles';
 import { escapeHtml } from './templates/util';
 import { buildFontOverrideCss, RenderOptions } from './render-options';
@@ -55,6 +56,6 @@ export function composeExhibitHtml(items: ComposedItem[], opts?: RenderOptions):
 
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8">${CSP_META}<title>Exhibit</title>
-<style>${BASE_STYLES}${REPORT_STYLES}${CHRONOLOGY_STYLES}${CHART_STYLES}${EXHIBIT_STYLES}${buildFontOverrideCss(opts)}</style>
+<style>${BASE_STYLES}${REPORT_STYLES}${CHRONOLOGY_STYLES}${TABLE_STYLES}${CHART_STYLES}${EXHIBIT_STYLES}${buildFontOverrideCss(opts)}</style>
 </head><body>${sections}</body></html>`;
 }

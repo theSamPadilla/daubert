@@ -7,6 +7,7 @@ const CHART_HEIGHT_MAX = 1200;
 const CHART_HEIGHT_DEFAULT = 384;
 import { FaPenToSquare, FaEye, FaDownload, FaArrowsRotate, FaTrash, FaFileSignature, FaFileLines } from 'react-icons/fa6';
 import { apiClient, type Production } from '@/lib/api-client';
+import { TableProduction } from './TableProduction';
 import { ReportEditor } from './ReportEditor';
 import { ChartViewer } from './ChartViewer';
 import { ChartDatasetEditor } from './ChartDatasetEditor';
@@ -22,6 +23,7 @@ import type { ColumnDef } from '@/lib/chronologySchema';
 import type { components } from '@/generated/api-types';
 
 const TYPE_COLORS: Record<string, string> = {
+  table: 'bg-brand-soft text-brand-ink',
   report: 'bg-brand/10 text-brand',
   chart: 'bg-green-100 text-green-700',
   chronology: 'bg-purple-100 text-purple-700',
@@ -481,6 +483,9 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
 
       {/* Content */}
       <div ref={contentRef} className="flex-1 overflow-y-auto p-4">
+        {production.type === 'table' && (
+          <TableProduction key={production.id} production={production} onUpdate={onUpdate} />
+        )}
         {production.type === 'report' && (
           <ReportEditor
             content={data.content || ''}
@@ -546,7 +551,7 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        kind={production.type as 'chart' | 'report' | 'chronology' | 'declaration' | 'redline'}
+        kind={production.type}
         defaultFilename={production.name}
         onExport={handleExport}
         previewGenerate={production.type === 'chart' ? previewGenerate : undefined}

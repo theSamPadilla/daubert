@@ -6,6 +6,7 @@ export enum ProductionType {
   REPORT = 'report',
   CHART = 'chart',
   CHRONOLOGY = 'chronology',
+  TABLE = 'table',
   DECLARATION = 'declaration',
   REDLINE = 'redline',
 }

@@ -1,13 +1,37 @@
 ---
 name: productions
-description: How to create reports (HTML), charts (Chart.js), and chronologies for case investigations
+description: How to create reports (HTML), tables, charts (Chart.js), and chronologies for case investigations
 ---
 
 # Productions
 
-Productions are deliverables attached to a case. Use the `create_production`, `read_production`, and `update_production` tools to manage them. Three types are supported.
+Productions are deliverables attached to a case. Use the `create_production`, `read_production`, and `update_production` tools to manage them.
 
 For reviewing or redlining an existing draft document (a brief, memo, or expert declaration someone else wrote) against the case record, use the `redline` production type — see the `redlining` skill instead of this one.
+
+## Tables
+
+Use `type: "table"` for a standalone comparison, balance summary or inventory. Dates and sources are optional. Supply data like this.
+
+```json
+{
+  "columns": ["Item", "Account A", "Account B", "Total"],
+  "rows": [["Opening balance", "$30.00", "$20.00", "$50.00"]],
+  "emphasizeLastColumn": true,
+  "note": "Amounts in U.S. dollars."
+}
+```
+
+Use text for every cell to preserve exact figures. Each row needs one cell per column. Use an empty string for a blank. Supply 1–24 nonempty headings and up to 2,000 rows. Omit the optional note and emphasis when unnecessary. Totals are entered values. The table does not recalculate them.
+
+Use `update_production` with `ops` for small edits. Both indexes start at zero.
+
+- `{"op":"table_set_cell","row":0,"column":1,"value":"$35.00"}`
+- `{"op":"table_append","rows":[["Fees","$1.00","$2.00","$3.00"]]}`
+
+For structural changes read the latest table and replace the complete data object. Only when the user explicitly requests replacement of a report, send `{"op":"report_to_table","data":{...}}` as the sole op, supplying the full table. This replaces the report content while retaining its ID and case.
+
+Use `export_table` with `caseId`, `productionId` and `format` (`pdf`, `png` or `csv`). PDF supports portrait and landscape. CSV includes only column names and cells.
 
 ## Exporting a chronology
 

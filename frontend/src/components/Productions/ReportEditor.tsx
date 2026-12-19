@@ -1,6 +1,7 @@
 'use client';
 
 import { useEditor, EditorContent } from '@tiptap/react';
+import { TableKit } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import { useState, useEffect, useCallback } from 'react';
@@ -13,6 +14,7 @@ import {
   FaListOl,
   FaRotateLeft,
   FaRotateRight,
+  FaTable,
   FaQuoteRight,
 } from 'react-icons/fa6';
 import { CitationPicker } from './CitationPicker';
@@ -132,6 +134,16 @@ function Toolbar({ editor, onInsertCitation }: { editor: ReturnType<typeof useEd
 
       <div className="w-px h-4 bg-surface-raised mx-1" />
 
+      <ToolbarButton title="Insert table" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
+        <FaTable className="h-3.5 w-3.5" />
+      </ToolbarButton>
+      {editor.isActive('table') && <>
+        <ToolbarButton title="Add row" onClick={() => editor.chain().focus().addRowAfter().run()}>+ Row</ToolbarButton>
+        <ToolbarButton title="Add column" onClick={() => editor.chain().focus().addColumnAfter().run()}>+ Column</ToolbarButton>
+        <ToolbarButton title="Remove row" onClick={() => editor.chain().focus().deleteRow().run()}>− Row</ToolbarButton>
+        <ToolbarButton title="Remove column" onClick={() => editor.chain().focus().deleteColumn().run()}>− Column</ToolbarButton>
+      </>}
+
       {/* Undo / Redo */}
       <ToolbarButton
         onClick={() => editor.chain().focus().undo().run()}
@@ -177,6 +189,7 @@ export function ReportEditor({
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
       }),
+      TableKit,
       Underline,
     ],
     content,
@@ -186,6 +199,7 @@ export function ReportEditor({
       attributes: {
         class: [
           'prose prose-sm max-w-none outline-none min-h-[200px] p-4',
+          '[&_td]:border [&_th]:border [&_td]:border-line [&_th]:border-line [&_td]:p-2 [&_th]:p-2 [&_th]:bg-surface-raised [&_td_p]:my-0 [&_th_p]:my-0',
           'prose-headings:text-ink',
           'prose-p:text-ink-muted',
           'prose-strong:text-ink',

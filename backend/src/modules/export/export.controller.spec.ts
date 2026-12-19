@@ -285,6 +285,17 @@ describe('ExportController', () => {
     expect(res._headers['Content-Disposition']).toContain('smith_timeline.pdf');
   });
 
+  it('exports native table rows as CSV or a landscape PDF with the note', async () => {
+    productionsService.findOne.mockResolvedValue({ name: 'Loans', type: 'table',
+      data: { columns: ['Amount'], rows: [['$1,000.00']], note: 'Source document' } } as any);
+    const res = makeMockRes();
+    await controller.exportProduction('p', { format: 'csv' }, makeMockReq(), res);
+    expect(res._body).toContain('"$1,000.00"');
+    expect(res._body).not.toContain('Highlight');
+    await controller.exportProduction('p', { format: 'pdf', orientation: 'landscape' }, makeMockReq(), res);
+    expect(exportService.htmlToPdf).toHaveBeenCalledWith(expect.stringContaining('Source document'), { landscape: true });
+  });
+
   // ── exportGraph: filename field ────────────────────────────────────────────
 
   it('exportGraph uses body.filename for Content-Disposition when provided', async () => {

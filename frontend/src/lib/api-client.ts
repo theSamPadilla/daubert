@@ -250,7 +250,7 @@ export interface LabeledEntity {
 export interface Production {
   id: string;
   name: string;
-  type: 'report' | 'chart' | 'chronology' | 'declaration' | 'redline';
+  type: components['schemas']['ProductionType'];
   data: Record<string, unknown>;
   caseId: string;
   createdAt: string;

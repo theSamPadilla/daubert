@@ -29,7 +29,8 @@ function setup() {
   const run = (name: string, input: object) => (server as any)._registeredTools[name].handler(input);
   const graph = (opts = {}) => run('export_graph', { caseId, investigationId, ...opts });
   const chronology = (opts = {}) => run('export_chronology', { caseId, productionId, ...opts });
-  return { graph, chronology, assertRole, principal, caseId, investigation, production, renderer, getInv, getProd, trace, pdf };
+  const table = (opts = {}) => run('export_table', { caseId, productionId, ...opts });
+  return { graph, table, chronology, assertRole, principal, caseId, investigation, production, renderer, getInv, getProd, trace, pdf };
 }
 
 it('checks viewer access before loading either resource', async () => {
@@ -87,4 +88,13 @@ it('rejects unsupported productions, empty charts and oversized results explicit
   expect((await graph({ format: 'pdf' })).isError).toBe(true);
   investigation.traces = [];
   expect((await graph()).isError).toBe(true);
+});
+
+it('exports a table only through the matching case-scoped tool', async () => {
+  const { table, production, chronology } = setup();
+  expect((await table()).isError).toBe(true);
+  Object.assign(production, { type: 'table', data: { columns: ['BTC'], rows: [['0.00000001']] } });
+  expect((await chronology()).isError).toBe(true);
+  const result = await table({ format: 'csv' });
+  expect(Buffer.from(result.content[1].resource.blob, 'base64').toString()).toContain('0.00000001');
 });

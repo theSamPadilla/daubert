@@ -9,6 +9,7 @@ import {
   FaFilePen,
   FaRegFileLines,
   FaChartLine,
+  FaTable,
   FaTimeline,
   FaScaleBalanced,
   FaCheck,
@@ -19,7 +20,7 @@ import { useCaseContext } from '@/contexts/CaseContext';
 import { Modal, Button, Field, Select } from '@/components/ui';
 
 type PrimaryType = 'investigation' | 'production';
-type ProductionType = 'report' | 'chart' | 'chronology' | 'declaration' | 'redline';
+type ProductionType = components['schemas']['ProductionType'];
 type DeclarationFormatId = components['schemas']['DeclarationFormatId'];
 
 // Mirrors backend DOCX_MIME (backend/src/modules/data-room/data-room.service.ts)
@@ -39,6 +40,13 @@ const PRODUCTION_TYPES: {
     description: 'Written findings with headings and tables',
     placeholder: 'e.g. Flow of Funds Report',
     Icon: FaRegFileLines,
+  },
+  {
+    id: 'table',
+    label: 'Table',
+    description: 'Editable rows and columns for comparisons and inventories',
+    placeholder: 'e.g. Loan balances',
+    Icon: FaTable,
   },
   {
     id: 'chart',
@@ -160,6 +168,7 @@ export function NewPrimaryModal() {
       } else {
         const defaultData =
           productionType === 'report' ? { content: '' }
+          : productionType === 'table' ? {}
           : productionType === 'chronology' ? { entries: [] }
           : productionType === 'declaration' ? { formatId: declarationFormatId }
           : productionType === 'redline' ? { sourceFileId }

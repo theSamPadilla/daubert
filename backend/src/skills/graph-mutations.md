@@ -7,6 +7,22 @@ description: How to add, edit, and delete nodes, edges, and groups in the invest
 
 Add, edit, and delete wallet nodes, transaction edges, and groups in the investigation graph by writing scripts that call the backend API.
 
+## Editing existing nodes over MCP
+
+Use `get_investigation` with the case ID, investigation ID and `includeNodeColors: true`. Match each address to its node ID in the intended trace. Editors can send up to 100 distinct node IDs in one `update_trace_nodes` call.
+
+```json
+{
+  "traceId": "00000000-0000-4000-8000-000000000001",
+  "updates": [
+    { "nodeId": "node-1", "label": "Deposit 1", "color": "#10b981" },
+    { "nodeId": "node-2", "notes": "Matched to the transfer receipt." }
+  ]
+}
+```
+
+Every item must change at least one field. Omit fields you want to preserve. To append a note, include the existing text in the new value. An empty notes string clears it. If any ID is missing from the trace, the entire batch fails. Check the saved values with another graph read.
+
 ## Reading Investigation Data from Scripts
 
 Scripts can read investigation and trace data directly from the local API. Auth is handled automatically via an injected `X-Script-Token` — just call the endpoints.

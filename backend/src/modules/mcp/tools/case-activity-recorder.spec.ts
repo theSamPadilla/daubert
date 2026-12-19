@@ -82,3 +82,13 @@ it('records a thrown handler as a failure and rethrows', async () => {
 it('classifies every tool exactly once', () => {
   for (const name of MCP_UNSCOPED_TOOLS) expect(MCP_CASE_TOOLS[name]).toBeUndefined();
 });
+
+it('records the target trace without copying node notes to the activity feed', async () => {
+  const { activity, traceRepo, wrapped, handlers } = setup();
+  traceRepo.findOne.mockResolvedValue({ id: 't1', investigation: { caseId: 'case-9' } });
+  wrapped.registerTool('update_trace_nodes', {}, async () => ok({ count: 1 }));
+  await handlers.get('update_trace_nodes')!({ traceId: 't1', updates: [{ nodeId: 'n1', notes: 'private' }] }, {});
+  expect(activity.record).toHaveBeenCalledWith(expect.objectContaining({
+    caseId: 'case-9', action: 'update_trace_nodes', input: { traceId: 't1' },
+  }));
+});

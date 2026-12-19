@@ -23,6 +23,7 @@ export const MCP_CASE_TOOLS: Record<string, CaseRef> = {
   create_investigation: { arg: 'caseId' },
   create_production: { arg: 'caseId' },
   import_transactions: { arg: 'traceId' },
+  update_trace_nodes: { arg: 'traceId' },
   update_production: { arg: 'productionId' },
 };
 
@@ -87,7 +88,8 @@ export class McpActivityRecorder {
         agent: auth.session.surfaceLabel,
         mcpSessionId: auth.session.id,
         action: name,
-        input: args,
+        // Keep free-form labels and notes out of the activity feed.
+        input: name === 'update_trace_nodes' ? { traceId: args.traceId } : args,
         status: outcome.status,
         summary: outcome.summary,
       });

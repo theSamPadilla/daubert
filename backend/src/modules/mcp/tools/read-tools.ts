@@ -210,15 +210,16 @@ export class ReadToolsService {
       'get_investigation',
       {
         description:
-          "Read an investigation's graph. With only caseId: returns a summary of every investigation in the case (id, name, notes, and per-trace node/edge counts). With investigationId: returns the full graph per trace — nodes, edges (denormalized with from/to addresses), groups, and bundles, with visual metadata stripped. Optional address and token filters narrow to matching nodes/edges. Requires viewer access.",
+          "Read an investigation's graph. With only caseId: returns a summary of every investigation in the case (id, name, notes, and per-trace node/edge counts). With investigationId: returns the full graph per trace — nodes, edges (denormalized with from/to addresses), groups, and bundles, with visual metadata stripped by default. Set includeNodeColors to true to read saved node colors. Optional address and token filters narrow to matching nodes/edges. Requires viewer access.",
         inputSchema: {
           caseId: z.string().uuid(),
           investigationId: z.string().uuid().optional(),
           address: z.string().optional(),
           token: z.string().optional(),
+          includeNodeColors: z.boolean().optional(),
         },
       },
-      async ({ caseId, investigationId, address, token }) => {
+      async ({ caseId, investigationId, address, token, includeNodeColors }) => {
         try {
           await this.caseAccess.assertRole(principal, caseId, 'viewer');
 
@@ -268,7 +269,7 @@ export class ReadToolsService {
           const classifications = await this.addressClassificationsService.lookupMany(pairs);
 
           const traces = inv.traces.map((t) => {
-            const stripped = stripTraceForAgent(t.data, classifications);
+            const stripped = stripTraceForAgent(t.data, classifications, includeNodeColors);
             const filtered = filterTraceData(stripped, address, token);
             return { id: t.id, name: t.name, ...filtered };
           });

@@ -433,6 +433,27 @@ describe('ReadToolsService', () => {
       expect(investigationRepo.find).not.toHaveBeenCalled();
     });
 
+    it('optionally returns saved colors without exposing layout or adding defaults', async () => {
+      const { server } = buildService({
+        investigationRepo: {
+          findOne: jest.fn().mockResolvedValue({
+            id: INV_ID,
+            traces: [{ id: 't-1', name: 'Trace 1', data: { nodes: [
+              { id: 'n1', color: '#10b981', position: { x: 2, y: 3 } },
+              { id: 'n2' },
+            ] } }],
+          }),
+        },
+      });
+      const result = await callTool(server, 'get_investigation', {
+        caseId: CASE_ID, investigationId: INV_ID, includeNodeColors: true,
+      });
+      const nodes = JSON.parse(result.content[0].text).traces[0].nodes;
+      expect(nodes[0]).toMatchObject({ id: 'n1', color: '#10b981' });
+      expect(nodes[0]).not.toHaveProperty('position');
+      expect(nodes[1]).not.toHaveProperty('color');
+    });
+
     it('filter mode: an address filter narrows to the matching node and its incident edges', async () => {
       const rawData = {
         nodes: [

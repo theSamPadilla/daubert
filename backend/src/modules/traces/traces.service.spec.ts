@@ -326,6 +326,61 @@ describe('TracesService', () => {
     });
   });
 
+  describe('updateNodes', () => {
+    const agent = { kind: 'mcp' as const, userId: USER_ID, organizationId: 'org', sessionId: 'session' };
+    let trace: TraceEntity;
+
+    beforeEach(() => {
+      trace = structuredClone(traceWithData);
+      mockTraceRepo.findOneBy.mockResolvedValue(trace);
+      mockInvRepo.findOneBy.mockResolvedValue(investigation);
+      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
+    });
+
+    it('changes only requested node fields in one editor-authorized save', async () => {
+      const nodes = trace.data.nodes as Record<string, unknown>[];
+      Object.assign(nodes[0], { position: { x: 20, y: 10 }, color: '#aaaaaa' });
+      Object.assign(nodes[2], { kind: 'txJunction', utxoTx: { fee: '45' } });
+      const expected = structuredClone(trace);
+      const updated = expected.data.nodes as Record<string, unknown>[];
+      Object.assign(updated[0], { color: '#10b981', label: 'Sample 1' });
+      updated[2].notes = 'Three inputs';
+
+      await service.updateNodes(trace.id, [
+        { nodeId: 'n1', label: 'Sample 1', color: '#10b981' },
+        { nodeId: 'n3', notes: 'Three inputs' },
+      ], agent);
+
+      expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(agent, CASE_ID, 'editor');
+      expect(mockTraceRepo.save).toHaveBeenCalledTimes(1);
+      expect(mockTraceRepo.save).toHaveBeenCalledWith(expected);
+    });
+
+    it('can clear notes while preserving the label and color', async () => {
+      const nodes = trace.data.nodes as Record<string, unknown>[];
+      Object.assign(nodes[0], { notes: 'Old note', color: '#10b981' });
+      await service.updateNodes(trace.id, [{ nodeId: 'n1', notes: '' }], agent);
+      expect(mockTraceRepo.save.mock.calls[0][0].data.nodes[0]).toEqual({
+        id: 'n1', label: 'Node 1', address: '0xaaa', notes: '', color: '#10b981',
+      });
+    });
+
+    it('leaves the whole trace unchanged when any ID is outside it', async () => {
+      await expect(service.updateNodes(trace.id, [{ nodeId: 'n1', color: '#10b981' }, { nodeId: 'missing', label: 'Other' }], agent))
+        .rejects.toThrow(NotFoundException);
+      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(trace).toEqual(traceWithData);
+    });
+
+    it('denies a principal without edit rights before checking individual node IDs', async () => {
+      mockCaseAccess.assertRole.mockRejectedValueOnce(new ForbiddenException());
+      await expect(service.updateNodes(trace.id, [{ nodeId: 'missing', notes: 'Updated' }], agent))
+        .rejects.toThrow(ForbiddenException);
+      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(trace).toEqual(traceWithData);
+    });
+  });
+
   describe('updateEdge', () => {
     it('updates an edge in trace.data.edges', async () => {
       const trace = structuredClone(traceWithData);

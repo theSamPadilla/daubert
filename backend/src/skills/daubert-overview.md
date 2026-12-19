@@ -70,6 +70,7 @@ Supported chains: `ethereum`, `polygon`, `arbitrum`, `base`, `tron`.
 |------|-------------|
 | `create_investigation` | Create a new investigation inside a case |
 | `import_transactions` | Import transaction records into a trace (creates nodes + edges) |
+| `update_trace_nodes` | Edit labels, notes or colors on existing nodes in one trace using their node IDs |
 | `create_production` | Create a new production (report, chart, chronology, declaration, or redline) |
 | `update_production` | Update an existing production's content |
 
@@ -79,7 +80,7 @@ Supported chains: `ethereum`, `polygon`, `arbitrum`, `base`, `tron`.
 2. **Fetch on-chain data**: call `blockchain_fetch_history` for the address(es) of interest. Results are pre-truncated to ~8 KB; use `page` and `limit` params to paginate if `truncated: true`.
 3. **Filter and transform client-side**: select the transactions you want (by token, direction, time range, counterparties). Convert amounts to human-readable form (÷ 10^decimals). Map fields to the `import_transactions` shape: `{ from, to, txHash, chain, timestamp, amount, token, blockNumber?, fromLabel?, toLabel? }`.
 4. **Import**: call `import_transactions` with the transformed records and the target `traceId`. The endpoint deduplicates by `{txHash}-{from}-{to}` — safe to call multiple times with overlapping data.
-5. **Label and annotate** (optional): use the graph-mutations skill (`get_skill` with name `graph-mutations`) to edit node labels, colors, groups, and edge annotations after import.
+5. **Edit nodes** (optional). Read the graph with `get_investigation` and `includeNodeColors: true`. Match the target addresses to node IDs within the trace. Call `update_trace_nodes` with `traceId` and an `updates` array. Each item needs `nodeId` and at least one of `label`, `notes` or `color` (#RRGGBB). Omit unchanged fields. Notes replace existing text, so preserve relevant notes when adding context. Reread the graph to verify the edits.
 6. **Produce a deliverable** (optional): call `create_production` to generate a report or chart from the investigation data.
 
 For detailed Etherscan/Tronscan endpoint formats, call `get_skill` with name `etherscan-apis` or `tronscan-apis`.

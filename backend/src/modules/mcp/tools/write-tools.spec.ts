@@ -1,10 +1,11 @@
 /**
  * WriteToolsService unit tests.
  *
- * Four mutation tools under test (Task 16 — BYOA MCP security criterion #4:
+ * Mutation tools under test (Task 16 — BYOA MCP security criterion #4:
  * every agent mutation is audited with (session, user, org) attribution):
  *   - create_investigation   — creates an investigation under a case.
  *   - import_transactions    — adds parsed txs to a trace.
+ *   - update_trace_nodes     — edits existing node labels, notes and colors.
  *   - create_production      — creates a production under a case.
  *   - update_production      — updates a production (name/data/ops).
  *
@@ -40,7 +41,7 @@ const USER_ID = '11111111-1111-1111-1111-111111111111';
 const ORG_ID = '22222222-2222-2222-2222-222222222222';
 const SESSION_ID = '33333333-3333-3333-3333-333333333333';
 const CASE_ID = '44444444-4444-4444-4444-444444444444';
-const TRACE_ID = '55555555-5555-5555-5555-555555555555';
+const TRACE_ID = '55555555-5555-4555-8555-555555555555';
 const PROD_ID = '66666666-6666-6666-6666-666666666666';
 
 const USER = { id: USER_ID, email: 'u@example.com' } as any;
@@ -163,6 +164,7 @@ function buildService(overrides: {
   } as unknown as InvestigationsService;
 
   const traces = {
+    updateNodes: jest.fn().mockResolvedValue({ nodeIds: ['n1', 'n2'], count: 2 }),
     importTransactions: jest
       .fn()
       .mockResolvedValue({ added: { nodes: 2, edges: 3 } }),
@@ -217,6 +219,50 @@ async function callTool(
 // ---------------------------------------------------------------------------
 
 describe('WriteToolsService', () => {
+  describe('update_trace_nodes', () => {
+    const updates = [{ nodeId: 'n1', label: 'Example', color: '#aBc123' }, { nodeId: 'n2', notes: 'private note' }];
+
+    it('publishes the fields and validates batches through the SDK schema', async () => {
+      const { server } = buildService();
+      const handler = (server.server as any)._requestHandlers.get('tools/list');
+      const res = await handler({ method: 'tools/list', params: {} }, {});
+      const tool = res.tools.find((t: any) => t.name === 'update_trace_nodes');
+      expect(Object.keys(tool.inputSchema.properties.updates.items.properties).sort())
+        .toEqual(['color', 'label', 'nodeId', 'notes']);
+      const schema = (server as any)._registeredTools.update_trace_nodes.inputSchema;
+      const valid = (items: unknown[]) => schema.safeParse({ traceId: TRACE_ID, updates: items }).success;
+      expect(valid(updates)).toBe(true);
+      expect(valid([{ nodeId: 'n1', notes: '' }])).toBe(true);
+      expect(valid([])).toBe(false);
+      expect(valid([{ nodeId: 'n1' }])).toBe(false);
+      expect(valid([{ nodeId: 'n1', color: 'green' }])).toBe(false);
+      expect(valid([{ ...updates[0], address: 'new' }])).toBe(false);
+      expect(valid([updates[0], updates[0]])).toBe(false);
+      expect(valid(Array.from({ length: 101 }, (_, i) => ({ nodeId: String(i), label: 'X' })))).toBe(false);
+    });
+
+    it('updates selected node fields and audits only IDs, count and field names', async () => {
+      const { server, traces, audit } = buildService();
+      const result = await callTool(server, 'update_trace_nodes', { traceId: TRACE_ID, updates });
+      expect(result.isError).toBeFalsy();
+      expect(traces.updateNodes).toHaveBeenCalledWith(TRACE_ID, updates, AUTH.principal);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'update_trace_nodes', targetRef: `trace:${TRACE_ID}`, status: 'ok',
+        detail: { nodeIds: ['n1', 'n2'], count: 2, fields: ['color', 'label', 'notes'] },
+      }));
+    });
+
+    it('audits an editor denial and reports failure', async () => {
+      const updateNodes = jest.fn().mockRejectedValue(new ForbiddenException('Denied'));
+      const { server, audit } = buildService({ traces: { updateNodes } });
+      const result = await callTool(server, 'update_trace_nodes', { traceId: TRACE_ID, updates });
+      expect(result.isError).toBe(true);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'update_trace_nodes', targetRef: `trace:${TRACE_ID}`, status: 'error', detail: { message: 'Denied' },
+      }));
+    });
+  });
+
   // -------------------------------------------------------------------------
   // create_investigation
   // -------------------------------------------------------------------------

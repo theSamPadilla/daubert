@@ -1,8 +1,9 @@
 /**
- * WriteToolsService — four mutation MCP tools for the BYOA MCP session.
+ * WriteToolsService — mutation MCP tools for the BYOA MCP session.
  *
  *   - create_investigation   → InvestigationsService.create
  *   - import_transactions    → TracesService.importTransactions
+ *   - update_trace_nodes     → TracesService.updateNodes
  *   - create_production      → ProductionsService.create
  *   - update_production      → ProductionsService.update
  *
@@ -40,10 +41,10 @@
  * Role assertions:
  *   - `create_investigation`: the service has no role check, so we must
  *     assertRole('editor') ourselves before calling create.
- *   - `import_transactions`, `create_production`, `update_production`: the
+ *   - For all other tools, the
  *     respective services already call `assertRole(principal, caseId, 'editor')`
  *     internally and resolve the case from their primary key. We do NOT
- *     re-assert here — there is no caseId in our input for two of them, and
+ *     re-assert here — some tools take only a resource ID, and
  *     adding our own lookup would duplicate the service's resolution path
  *     for no gain. The mcp principal we pass in is what makes the gate fire.
  */
@@ -310,6 +311,44 @@ export class WriteToolsService {
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
           await audit('import_transactions', targetRef, 'error', { message });
+          return errorResult(e);
+        }
+      },
+    );
+
+    server.registerTool(
+      'update_trace_nodes',
+      {
+        description: 'Edit labels, notes or colors (#RRGGBB) on 1–100 distinct existing nodes in one trace. Supply node IDs from get_investigation. Omitted fields are preserved. Notes replace existing text. Requires editor access.',
+        inputSchema: {
+          traceId: z.string().uuid(),
+          updates: z.array(z.strictObject({
+            nodeId: z.string().min(1).max(200),
+            color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            label: z.string().max(500).optional(),
+            notes: z.string().max(10000).optional(),
+          }).refine(
+            (item) => item.color !== undefined || item.label !== undefined || item.notes !== undefined,
+            'Each update must change at least one field',
+          )).min(1).max(100).refine(
+            (items) => new Set(items.map((item) => item.nodeId)).size === items.length,
+            'nodeIds must be unique',
+          ),
+        },
+      },
+      async ({ traceId, updates }) => {
+        const targetRef = `trace:${traceId}`;
+        try {
+          const result = await this.tracesService.updateNodes(traceId, updates, principal);
+          const fields = (['color', 'label', 'notes'] as const).filter(
+            (field) => updates.some((item) => item[field] !== undefined),
+          );
+          const detail = { nodeIds: result.nodeIds, count: result.count, fields };
+          await audit('update_trace_nodes', targetRef, 'ok', detail);
+          return textResult(detail);
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          await audit('update_trace_nodes', targetRef, 'error', { message });
           return errorResult(e);
         }
       },

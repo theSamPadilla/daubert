@@ -8,6 +8,7 @@ export interface AgentNode {
   address: string;
   chain: string;
   label: string;
+  color?: string;
   tags: string[];
   notes?: string;
   addressType?: string;
@@ -180,6 +181,7 @@ export function summarizeUtxo(utxo: unknown): AgentUtxoSummary | undefined {
 export function stripTraceForAgent(
   data: Record<string, unknown>,
   classifications?: Map<string, AgentAddressClassification>,
+  includeNodeColors = false,
 ): AgentTraceData {
   const rawNodes: any[] = (data as any)?.nodes || [];
   const rawEdges: any[] = (data as any)?.edges || [];
@@ -196,6 +198,7 @@ export function stripTraceForAgent(
     address: n.address,
     chain: n.chain,
     label: n.label,
+    ...(includeNodeColors && typeof n.color === 'string' ? { color: n.color } : {}),
     tags: n.tags ?? [],
     notes: n.notes || undefined,
     ...resolveNodeClassification(n, classifications),

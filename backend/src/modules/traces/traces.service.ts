@@ -138,6 +138,37 @@ export class TracesService {
     return nodes[idx];
   }
 
+  async updateNodes(
+    traceId: string,
+    updates: Array<{ nodeId: string } & Pick<UpdateNodeDto, 'color' | 'label' | 'notes'>>,
+    principal: AccessPrincipal,
+  ) {
+    const trace = await this.findOne(traceId, principal, 'editor');
+    const nodes = (trace.data?.nodes ?? []) as Array<{ id: string }>;
+    const selected = new Map(updates.map((update) => [update.nodeId, update]));
+    const nodeIds = [...selected.keys()];
+    const found = new Set(nodes.map((node) => node.id));
+    const missing = nodeIds.filter((id) => !found.has(id));
+    if (missing.length) {
+      throw new NotFoundException(`Nodes not found in trace ${traceId}: ${missing.join(', ')}`);
+    }
+
+    const updated = nodes.map((node) => {
+      const changes = selected.get(node.id);
+      if (!changes) return node;
+      const { color, label, notes } = changes;
+      return {
+        ...node,
+        ...(color !== undefined && { color }),
+        ...(label !== undefined && { label }),
+        ...(notes !== undefined && { notes }),
+      };
+    });
+    trace.data = { ...trace.data, nodes: updated };
+    await this.repo.save(trace);
+    return { nodeIds, count: nodeIds.length };
+  }
+
   async updateEdge(traceId: string, edgeId: string, dto: UpdateEdgeDto, principal: AccessPrincipal) {
     const trace = await this.findOne(traceId, principal, 'editor');
     const data = (trace.data || {}) as { nodes?: any[]; edges?: any[] };

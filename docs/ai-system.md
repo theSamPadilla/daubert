@@ -199,20 +199,22 @@ Used by `DeclarantsModule` to prefill the declarant form; the draft is reviewed 
 
 **Session principal:** every call is authenticated by `McpAuthHelper`: bearer token validation, then a per-call re-check of the owner's `organization_members` row (removal or downgrade to guest rejects immediately with `membership_revoked`, even mid-token-TTL), then a 60 req/60s per-session throttle. Success yields `{ kind: 'mcp', userId, organizationId, sessionId }`; the principal is org-bound, and case-scoped tools additionally call `CaseAccessService.assertRole()` per call.
 
-**Tool surface (19):**
+**MCP tools**
 
 | Group | Tools |
 |-------|-------|
 | Navigate | `list_cases`, `get_case`, `list_investigations` |
 | Read | `get_case_data`, `get_investigation`, `read_production`, `query_labeled_entities`, `get_skill`, `get_declarants`, `get_declaration_library`, `list_data_room_files`, `read_data_room_file` |
 | Blockchain | `blockchain_fetch_history`, `blockchain_get_transaction`, `blockchain_get_address_info` |
-| Write | `create_investigation`, `import_transactions`, `create_production`, `update_production` |
+| Write | `create_investigation`, `import_transactions`, `update_trace_nodes`, `create_production`, `update_production` |
 
 `list_data_room_files` / `read_data_room_file` give MCP the same data-room file access as chat — full manifest (up to 500 files) and extracted-text/image reads, both viewer-gated (see [data-room.md](./data-room.md)).
 
 Seven skills (`daubert-overview`, `graph-mutations`, `etherscan-apis`, `tronscan-apis`, `productions`, `declarations`, `redlining`) are also registered as MCP prompts; `product-knowledge` is chat-only.
 
-**Audit:** the four write tools log every call (success and failure) to `agent_audit_log` via `AgentAuditService` with session, user, org, action, status, and target ref; audit-write failures are swallowed so they never mask a tool result. Users see their own agent activity at `GET /me/agent-actions`. Read tools are not written to `agent_audit_log`; the exception is `read_data_room_file`, which writes an `agent_read` row to the data room's own `data_room_access_log` (chain-of-custody) — the same log entry the chat surface writes, since both call the same `DataRoomService` method.
+`update_trace_nodes` accepts one trace ID and up to 100 distinct node updates. Editors can set labels, notes and hex colors. The service checks all targets before saving. Use `get_investigation` with `includeNodeColors: true` to check the saved colors.
+
+**Audit:** the write tools log every call (success and failure) to `agent_audit_log` via `AgentAuditService` with session, user, org, action, status, and target ref; audit-write failures are swallowed so they never mask a tool result. Users see their own agent activity at `GET /me/agent-actions`. Read tools are not written to `agent_audit_log`; the exception is `read_data_room_file`, which writes an `agent_read` row to the data room's own `data_room_access_log` (chain-of-custody) — the same log entry the chat surface writes, since both call the same `DataRoomService` method.
 
 ## SSE Event Types
 

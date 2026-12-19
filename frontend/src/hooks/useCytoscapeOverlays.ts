@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Core } from 'cytoscape';
+import { bindGraphGuides } from './graphGuides';
 import type { TraceLabel, LabelAnchor } from '@/types/investigation';
 import {
   contextFromCy,
@@ -154,6 +155,8 @@ export function useCytoscapeOverlays(
       });
     };
 
+    const guides = bindGraphGuides(cy, overlayEl);
+    let cancelResize: (() => void) | undefined;
     const resizeHandleEl = document.createElement('div');
     resizeHandleEl.style.cssText =
       'position:absolute;width:10px;height:10px;background:#facc15;border:1.5px solid #fff;' +
@@ -181,6 +184,8 @@ export function useCytoscapeOverlays(
       const node = selected[0];
       const nodeId = node.data('id');
       const traceId = node.data('traceId') || node.data('parent');
+      cancelResize?.();
+      const snapSize = guides.startResize(node);
       const containerRect = container.getBoundingClientRect();
 
       const onMove = (ev: MouseEvent) => {
@@ -191,17 +196,24 @@ export function useCytoscapeOverlays(
         const radius = Math.max(Math.abs(mx - center.x), Math.abs(my - center.y));
         // Convert rendered radius back to model size, clamp to sensible range
         const newSize = Math.round(Math.min(Math.max((radius * 2) / cy.zoom(), 20), 300));
-        n.data('size', newSize);
+        n.data('size', snapSize(newSize, ev.altKey));
         updateResizeHandle();
       };
 
-      const onUp = () => {
+      cancelResize = () => {
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
+        window.removeEventListener('blur', onUp);
+        guides.clear();
+        cancelResize = undefined;
+      };
+      const onUp = () => {
+        cancelResize?.();
         const finalSize = cy.getElementById(nodeId).data('size') as number;
         onResizeNode(nodeId, traceId, finalSize);
       };
 
+      window.addEventListener('blur', onUp);
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
     };
@@ -432,6 +444,8 @@ export function useCytoscapeOverlays(
 
     return () => {
       cy.off('render', onRender);
+      cancelResize?.();
+      guides.dispose();
       resizeHandleEl.removeEventListener('mousedown', onMouseDown);
       overlayEl.remove();
       sublabelEls.clear();

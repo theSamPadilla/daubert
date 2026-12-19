@@ -69,15 +69,15 @@ const SESSION_2 = {
 };
 
 const START_CONNECT_RESPONSE = {
-  mcpUrl: 'https://mcp.example.com/sse',
+  mcpUrl: 'https://api.example.com/mcp',
   perSurfaceInstructions: {
     claudeApps: {
       steps: ['Open Claude Desktop settings.', 'Add a custom connector with the URL above.'],
-      warning: 'Always allow beats Allow once — otherwise Claude asks every time.',
-      note: 'Claude only — Team plans need an admin to register the connector first.',
+      warning: 'Review tool permissions before granting access.',
+      note: 'Claude only — Team plans need an owner to register the connector first.',
     },
     chatgpt: {
-      steps: ['Turn on developer mode under Settings, Plugins, Advanced.'],
+      steps: ['Open Plugins and choose Add custom MCP server.'],
     },
     perplexity: {
       steps: ['Click Custom connector, then choose Remote.'],
@@ -202,20 +202,20 @@ describe('<ConnectedAgentsSection />', () => {
     });
 
     // Both copyable values should be visible in the UI
-    expect(screen.getByText('https://mcp.example.com/sse')).not.toBeNull();
+    expect(screen.getByText('https://api.example.com/mcp')).not.toBeNull();
     expect(screen.getByText('Daubert')).not.toBeNull();
     // Claude tab is active by default: numbered steps + warning + note visible
     expect(screen.getByText(/Open Claude Desktop settings/i)).not.toBeNull();
-    expect(screen.getByText(/Always allow beats Allow once/i)).not.toBeNull();
-    expect(screen.getByText(/Team plans need an admin/i)).not.toBeNull();
+    expect(screen.getByText(/Review tool permissions/i)).not.toBeNull();
+    expect(screen.getByText(/Team plans need an owner/i)).not.toBeNull();
 
     // Switch to the ChatGPT tab: its steps become visible
     fireEvent.click(screen.getByRole('tab', { name: /chatgpt/i }));
-    expect(screen.getByText(/Turn on developer mode/i)).not.toBeNull();
+    expect(screen.getByText(/Add custom MCP server/i)).not.toBeNull();
     // Claude steps, warning and note are no longer shown
     expect(screen.queryByText(/Open Claude Desktop settings/i)).toBeNull();
-    expect(screen.queryByText(/Always allow beats Allow once/i)).toBeNull();
-    expect(screen.queryByText(/Team plans need an admin/i)).toBeNull();
+    expect(screen.queryByText(/Review tool permissions/i)).toBeNull();
+    expect(screen.queryByText(/Team plans need an owner/i)).toBeNull();
   });
 
   it('reaches the Perplexity instructions through the Other agents dropdown', async () => {
@@ -256,7 +256,7 @@ describe('<ConnectedAgentsSection />', () => {
       await waitFor(() => {
         expect(mockStartConnect).toHaveBeenCalledTimes(1);
       });
-      expect(await screen.findByText('https://mcp.example.com/sse')).not.toBeNull();
+      expect(await screen.findByText('https://api.example.com/mcp')).not.toBeNull();
     } finally {
       window.history.pushState({}, '', '/');
     }

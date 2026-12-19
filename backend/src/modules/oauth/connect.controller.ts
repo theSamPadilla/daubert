@@ -119,37 +119,47 @@ export class OAuthConnectController {
     const issuer = this.config.getOrThrow<string>('OAUTH_ISSUER_URL');
     const mcpUrl = `${issuer}/mcp`;
 
+    const authorize =
+      'Sign in to Daubert, check the organization, then click "Allow". Only cases you can access in that organization will be available.';
+    const verify =
+      'Ask “List my Daubert cases.” If the cases look wrong, check Account → Connected agents in Daubert. To switch organizations, disconnect Daubert in your AI app and reconnect with the correct organization.';
+
     return {
       mcpUrl,
       perSurfaceInstructions: {
         claudeApps: {
           steps: [
-            'Open your connectors: in Claude Desktop, claude.ai, or Cowork, go to Settings → Customize → Connectors. The old claude.ai/settings/connectors address is retired.',
-            'Add a custom connector: scroll past the partner Directory, click the "+", then "Add custom connector", and fill in the two fields above. Leave Advanced settings empty, since Daubert supports Dynamic Client Registration and there is no client ID to enter.',
-            'Sign in and pick your organization: Claude opens a browser tab where you sign in and choose which organization the agent may act on behalf of.',
-            'Allow the tools once, not every time: reopen the connector, find Tool permissions, and set them to "Always allow".',
+            'Open Connectors in Claude. If Daubert is already listed, click "Connect" and go to step 3. Otherwise, choose "+ Add" → "Add custom connector".',
+            'Paste the MCP server URL above and click "Continue". Check the name is Daubert, choose OAuth with automatic registration (DCR), then click "Add" and connect.',
+            authorize,
+            'Enable Daubert under + → Connectors in your chat. Review Tool permissions to choose which actions require approval.',
+            verify,
           ],
           note:
-            'Claude only. On a Team or Enterprise plan, your workspace admin must first register Daubert under Organization settings → Connectors; you will then see a "Connect" button on the org-registered entry.',
+            'Claude only. On Team or Enterprise, a workspace owner or authorized manager must first add Daubert under Organization settings → Connectors → Add → Custom → Web.',
         },
         chatgpt: {
           steps: [
-            'Turn on developer mode: Settings → Plugins → Advanced, then enable developer mode. Custom MCP connectors do not appear until it is on, and the panel is called Plugins, not Connectors.',
-            'Create a connector: click Create and fill in the two fields above.',
-            'Sign in and pick your organization: ChatGPT opens a browser tab where you sign in and choose which organization the agent may act on behalf of.',
-            'Approve the tools as they come up: ChatGPT asks before each write, and its "remember" option only holds for the current conversation.',
+            'Open Plugins in ChatGPT on the web. Click the plus button (+), then "Add custom MCP server".',
+            'Name it Daubert, paste the MCP server URL above under Connection and choose OAuth.',
+            'Review the warning. If you agree, check "I understand and want to continue" and click "Create as a plugin". Review the tools and continue to connect.',
+            authorize,
+            verify,
           ],
+          note:
+            'If the option to add a server is missing, check your workspace permissions with an admin. Review any action requests before approving them.',
         },
         perplexity: {
           steps: [
-            'Open your connectors: click "Customize" in the left sidebar, then the "Connectors" tab, at perplexity.ai/computer/connectors. On an Enterprise plan an admin must first turn on "Allow members to add custom connectors" under Enterprise settings → Connectors; it is off by default.',
-            'Add a custom connector: click "+ Custom connector" in the top-right, choose "Remote" in the pop-up, and fill in the two fields above. On a Free plan that button is not there: the page lists first-party connectors only, and the "+" on each card adds that service rather than a custom one.',
-            'Set Transport to "Streamable HTTP" and Authentication to "OAuth 2.0". Leave Client ID and Client Secret blank, since Daubert publishes OAuth discovery at /.well-known/oauth-authorization-server and Perplexity detects the endpoints itself. Leave Network access unset; Daubert is not behind Cloudflare Access.',
-            'Tick the acknowledgement box and click Add, then click the connector card to start the sign-in flow and choose which organization the agent may act on behalf of. Let the sign-in tab finish on its own; closing it early can leave the connector unauthorized.',
-            'Select Daubert in each new thread: Perplexity does not keep custom connectors switched on between chats the way Claude and ChatGPT do.',
+            'Open Connectors in Perplexity, choose "+ Custom connector" → "Remote" and enter the name and MCP server URL above.',
+            'Choose "Streamable HTTP" and "OAuth 2.0". Leave Client ID and Client Secret blank for automatic registration.',
+            'Review the warning and click "Add" if you agree. Open the Daubert connector to sign in if prompted.',
+            authorize,
+            'Select Daubert in the thread where you want to use it.',
+            verify,
           ],
           note:
-            'Custom connectors need Perplexity Pro, Max, or Enterprise.',
+            'Custom connectors require Perplexity Pro, Max, or Enterprise. Your admin may need to enable them. If registration fails, try Claude or ChatGPT.',
         },
       },
     };

@@ -95,6 +95,7 @@ For production format details (HTML reports, Chart.js, chronologies), call `get_
 You act as the connected user, inside ONE organization:
 
 - **Org boundary is hard**: you cannot read or write data belonging to a different organization, regardless of tool arguments.
+- **Unexpected cases** — The connection uses the organization selected when the user clicked **Allow**. Switching organizations in the Daubert web app leaves this connection unchanged. `list_cases` does not identify the organization. Ask the user to check **Account → Connected agents → Organization** in Daubert. To switch, disconnect Daubert in the AI app and reconnect, choosing the intended organization. Run `list_cases` again before working on a case.
 - **Case roles**: each case grants you a role (`owner`, `editor`, or `viewer`). `list_cases` shows your effective role per case.
   - `viewer` — read access (navigate + read tools)
   - `editor` — read + write access (all tools)

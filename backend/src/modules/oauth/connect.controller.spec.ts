@@ -231,6 +231,20 @@ describe('OAuthConnectController (unit)', () => {
       expect(Object.keys(result)).toEqual(['mcpUrl', 'perSurfaceInstructions']);
     });
 
+    it('covers organization selection, verification and reconnection for every agent', () => {
+      const { perSurfaceInstructions } = controller.startConnect();
+
+      for (const agent of ['claudeApps', 'chatgpt', 'perplexity'] as const) {
+        const { steps } = perSurfaceInstructions[agent];
+        const consent = steps.findIndex((step) => /organization.*Allow/.test(step));
+        const verify = steps.findIndex((step) => step.includes('List my Daubert cases'));
+        expect(consent).toBeGreaterThanOrEqual(0);
+        expect(verify).toBeGreaterThan(consent);
+        expect(steps[verify]).toContain('Account → Connected agents');
+        expect(steps[verify]).toContain('reconnect');
+      }
+    });
+
     it('claudeApps has ordered steps referencing Connectors and Add custom connector, plus a Team/Enterprise note', () => {
       const result = controller.startConnect();
       const apps = result.perSurfaceInstructions.claudeApps;
@@ -240,21 +254,25 @@ describe('OAuthConnectController (unit)', () => {
       const joined = apps.steps.join(' ');
       expect(joined).toContain('Connectors');
       expect(joined).toContain('Add custom connector');
+      expect(joined).toContain('OAuth with automatic registration');
       expect(joined).toContain('Tool permissions');
       expect(apps.note).toContain('Organization settings');
       // The Team/Enterprise caveat is Claude-only and must say so.
       expect(apps.note).toContain('Claude only');
     });
 
-    it('chatgpt has ordered steps referencing developer mode and the Plugins panel', () => {
+    it('chatgpt has ordered steps referencing the Plugins panel and Add custom MCP server', () => {
       const result = controller.startConnect();
       const chatgpt = result.perSurfaceInstructions.chatgpt;
 
       expect(Array.isArray(chatgpt.steps)).toBe(true);
       expect(chatgpt.steps.length).toBeGreaterThanOrEqual(3);
       const joined = chatgpt.steps.join(' ');
-      expect(joined).toContain('developer mode');
       expect(joined).toContain('Plugins');
+      expect(joined).toContain('Add custom MCP server');
+      expect(joined).toContain('Create as a plugin');
+      expect(joined).toContain('OAuth');
+      expect(joined).not.toMatch(/developer mode/i);
     });
 
     it('perplexity has ordered steps referencing the Custom connector form fields', () => {

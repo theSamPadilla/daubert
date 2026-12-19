@@ -498,7 +498,7 @@ dl.gloss dd:last-child{margin-bottom:0}
     <li>
       <span class="tn">14</span>
       <span class="tt">Habits that hold up under cross<em>Practice notes, a glossary, and what to try when you are stuck.</em></span>
-      <span class="tp">37</span>
+      <span class="tp">35</span>
     </li>
   </ol>
 
@@ -1363,9 +1363,7 @@ dl.gloss dd:last-child{margin-bottom:0}
 
   <h2><span class="num">13</span>Connect your own AI (BYOA)</h2>
   <p class="standfirst">
-    The assistant inside Daubert is not the only way to work. You can point the AI
-    you already use, Claude or ChatGPT, straight at your Daubert cases. That is
-    what "bring your own AI" means.
+    Connect Claude, ChatGPT or Perplexity to work with your Daubert cases from your own AI app.
   </p>
 
   <h3>Why you might want this</h3>
@@ -1388,74 +1386,61 @@ dl.gloss dd:last-child{margin-bottom:0}
     </div>
   </div>
 
-  <figure>
-    <img src="assets/16-connect-agent-apps.jpg" alt="The Connected AIs panel showing the MCP server URL and the connector instructions">
-    <figcaption><b>Fig. 26</b> Go to <b>your name → Account</b>, scroll to <b>Connected AIs</b>, and click <b>Connect an AI</b>. The panel pins both values you need at the top and carries the same steps as this section, so you can follow it on screen instead of from paper.</figcaption>
-  </figure>
-
+  <h3>Get the connection details</h3>
   <p>
-    Both routes below ask you for the same two values. Have them ready.
+    In Daubert, go to <strong>Account → Connected agents → Connect your AI</strong>.
+    Choose your app. Copy the name and the full MCP server URL from the top of the panel.
+    Use the URL from the Daubert environment that holds your cases.
   </p>
 
-  <table>
-    <thead><tr><th>Field</th><th>Value</th></tr></thead>
-    <tbody>
-      <tr><td>Name</td><td><code>Daubert</code></td></tr>
-      <tr><td class="wrap">MCP server URL</td><td><code>https://api.dauberts.ai/mcp</code> &nbsp;(keep the <code>/mcp</code> on the end)</td></tr>
-    </tbody>
-  </table>
+  <div class="note tip">
+    <span class="lbl">Which cases will the agent see?</span>
+    <p>Each connection belongs to one organization. When Daubert asks for permission,
+    check the organization before clicking <strong>Allow</strong>. Only organizations
+    where you are an admin or member appear in the list. If you belong to just one
+    eligible organization, Daubert selects it for you.</p>
+  </div>
 
   <h3>Claude</h3>
   <ol class="steps">
-    <li><b>Open your connectors</b> <strong>Customize → Connectors</strong>. The old <code>claude.ai/settings/connectors</code> address is retired and now only tells you they moved.</li>
-    <li><b>Add a custom connector</b> Click <strong>+</strong>, then <strong>Add custom connector</strong>, and fill in the two fields above. Leave the Advanced settings empty: Daubert registers itself, so there is no client ID to find.</li>
-    <li><b>Sign in and pick your organization</b> Claude opens a browser tab. Sign in to Daubert, choose which organization to grant, and approve.</li>
-    <li><b>Allow the tools once, not every time</b> Open the connector you just added, find <strong>Tool permissions</strong>, and set them to <strong>Always allow</strong>.</li>
+    <li><b>Open Connectors</b> Choose <strong>+ Add → Add custom connector</strong>. If Daubert is listed, click <strong>Connect</strong> and skip to step 3.</li>
+    <li><b>Add the server</b> Paste the URL and click <strong>Continue</strong>. Check the name, choose <strong>OAuth</strong> with <strong>Automatic registration (DCR)</strong> and click <strong>Add</strong>.</li>
+    <li><b>Authorize Daubert</b> Sign in, choose your organization and click <strong>Allow</strong>. In the chat, enable Daubert under <strong>+ → Connectors</strong> and review the tool permissions.</li>
   </ol>
 
-  <div class="note warn">
-    <span class="lbl">Do not skim step 4</span>
-    <p>Claude's approval dialog puts <strong>Allow once</strong> in the obvious
-    white button and <strong>Always allow</strong> in the quieter one above it.
-    The path of least resistance, clicking the obvious button or pressing
-    Cmd+Return, is the one that makes Claude ask again on every single call,
-    forever.</p>
-  </div>
-
   <div class="note">
-    <span class="lbl">On a Claude Team or Enterprise plan?</span>
-    <p>This applies to Claude only. Your Claude workspace administrator has to
-    register Daubert once under <strong>Organization settings → Connectors</strong>.
-    After that you will see a <strong>Connect</strong> button on the entry they
-    created, and you can skip straight to signing in and approving.</p>
+    <span class="lbl">Claude Team and Enterprise</span>
+    <p>A workspace owner or authorized manager first adds Daubert under
+    <strong>Organization settings → Connectors → Add → Custom → Web</strong>.
+    Each member then connects with their own Daubert account.</p>
   </div>
 
   <h3>ChatGPT</h3>
-  <p>
-    ChatGPT will not accept a custom MCP server until developer mode is on. That
-    is the step people miss, so it is first. Note that its panel is called
-    <strong>Plugins</strong>, not Connectors.
-  </p>
   <ol class="steps">
-    <li><b>Turn on developer mode</b> <strong>Settings → Plugins → Advanced</strong>. Custom MCP connectors do not appear until this is on.</li>
-    <li><b>Create a connector</b> Click <strong>Create</strong> and fill in the two fields above.</li>
-    <li><b>Sign in and pick your organization</b> Same as Claude: a browser tab opens, you sign in and approve.</li>
-    <li><b>Approve the tools as they come up</b> ChatGPT asks before each write. Choose the option that remembers your approval.</li>
+    <li><b>Open Plugins on the web</b> Click <strong>+ → Add custom MCP server</strong>. If that option is missing, ask a workspace admin about access.</li>
+    <li><b>Configure the plugin</b> Enter <strong>Daubert</strong>, paste the full MCP server URL under <strong>Connection</strong> and choose <strong>OAuth</strong>.</li>
+    <li><b>Review the warning</b> If you agree, check <strong>I understand and want to continue</strong>, select <strong>Create as a plugin</strong> and review the tools.</li>
+    <li><b>Connect your account</b> Continue to Daubert, sign in, check the organization and click <strong>Allow</strong>. Review any action requests in ChatGPT before approving them.</li>
   </ol>
 
-  <figure>
-    <img src="assets/32-connect-chatgpt.jpg" alt="The Connect an AI panel with the ChatGPT tab selected, showing the four ChatGPT setup steps">
-    <figcaption><b>Fig. 27</b> The same panel with the <b>ChatGPT</b> tab selected. The two values at the top do not change; only the steps do.</figcaption>
-  </figure>
+  <h3>Perplexity</h3>
+  <p>
+    In Daubert, open <strong>Other agents → Perplexity</strong> for the setup steps.
+    In Perplexity, choose <strong>Connectors → + Custom connector → Remote</strong>.
+    Enter the name and URL, select <strong>Streamable HTTP</strong> and <strong>OAuth 2.0</strong>,
+    and leave the client ID and secret blank. Review the warning, add the connector and
+    sign in to Daubert. Choose your organization, click <strong>Allow</strong> and select
+    Daubert in your thread. Registration may fail on some accounts.
+  </p>
 
-  <div class="note">
-    <span class="lbl">ChatGPT asks more often, and that is ChatGPT</span>
-    <p>ChatGPT has no standing pre-approval. Its confirmation remembers a tool
-    for the <em>current conversation only</em>, and a new conversation starts
-    asking from scratch. Claude can pre-approve a whole group at once. If the
-    asking becomes tiresome, that is the surface, not Daubert.</p>
+  <div class="note tip">
+    <span class="lbl">Check the connection</span>
+    <p>Ask your AI to <em>“List my Daubert cases.”</em> If you see the wrong cases,
+    check the <strong>Organization</strong> column under <strong>Account → Connected agents</strong>.
+    Switching organizations in the Daubert web app leaves existing connections unchanged.
+    Disconnect Daubert in your AI app, reconnect and choose the intended organization.
+    Then ask for the case list again.</p>
   </div>
-
 
   <div class="endbar"><span>Daubert · app.dauberts.ai</span><span>13 · BYOA</span></div>
 </section>
@@ -1485,32 +1470,19 @@ dl.gloss dd:last-child{margin-bottom:0}
     <li><strong>Bounded by your role.</strong> Your permissions are re-checked on every single request, not once at sign-in. If your access changes, its access changes with it, immediately.</li>
     <li><strong>Every change is logged.</strong> Each create or update is recorded with the AI, the organization, the action, the target and whether it succeeded or was denied.</li>
     <li><strong>File reads are logged too.</strong> When a connected AI reads a Data Room file it lands in the same chain-of-custody log as a human download.</li>
-    <li><strong>Revocable in one click.</strong> The bin icon beside a connected AI cuts it off instantly.</li>
+    <li><strong>Revoke access.</strong> Click the bin beside the connection and confirm with <strong>Revoke</strong>.</li>
   </ul>
 
   <h3>Your audit trail</h3>
   <p>
-    The <strong>AI activity</strong> table on your Account page lists every
-    change any connected AI has made on your behalf, including ones you have
-    since disconnected. Check it after a long session; it is the fastest way
-    to see exactly what changed.
+    Open <strong>Account → Agent activity</strong> to review recent changes made on your behalf,
+    including changes by agents you have since disconnected.
   </p>
 
   <div class="note warn">
-    <span class="lbl">The judgment call</span>
-    <p>A connected AI has real write access to real matters. Give it narrow,
-    specific instructions, review the AI activity log afterwards, and revoke
-    connections you are no longer using. If you are unsure whether an outside AI should
-    be allowed to touch a case, do that work in the built-in assistant instead.
-    It is scoped to one case at a time by design.</p>
-  </div>
-
-  <div class="note tip">
-    <span class="lbl">A good first task</span>
-    <p>Ask your connected AI: <em>"List my Daubert cases, then summarize the
-    investigations and productions in the one called X."</em> It is read-only,
-    it proves the connection works, and it shows you the shape of what it
-    can see.</p>
+    <span class="lbl">Before making changes</span>
+    <p>Ask the agent to confirm the case name and describe its proposed changes.
+    Check the activity log afterwards and revoke connections you no longer use.</p>
   </div>
 
   <div class="endbar"><span>Daubert · app.dauberts.ai</span><span>13 · BYOA</span></div>
@@ -1578,7 +1550,7 @@ dl.gloss dd:last-child{margin-bottom:0}
       <tr><td class="wrap">Cannot edit anything</td><td>You are probably a Viewer on that case. Check the role beside your name in Settings.</td></tr>
       <tr><td class="wrap">A fetch is slow or incomplete</td><td>Narrow the date range and lower the limit, then fetch again. Very active addresses page slowly by design.</td></tr>
       <tr><td class="wrap">Word redline export refuses</td><td>You need at least one accepted edit, and the source file must still be in the Data Room. PDF always works.</td></tr>
-      <tr><td class="wrap">A connected AI stopped working</td><td>Check Account → Connected AIs. If your organization access changed, the connection is cut immediately by design. Reconnect.</td></tr>
+      <tr><td class="wrap">A connected AI stopped working</td><td>Check Account → Connected agents. Confirm your organization and reconnect from your AI app if needed.</td></tr>
       <tr><td class="wrap">Anything else</td><td>Ask the built-in assistant first. It knows the product and can explain any part of it in context. If that does not resolve it, email <strong>hello@dauberts.ai</strong>.</td></tr>
     </tbody>
   </table>

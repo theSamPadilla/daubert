@@ -122,7 +122,7 @@ export class ExportController {
           throw new BadRequestException('Chart export requires imageDataUrl in request body');
         }
         validateDataUrl(imageDataUrl);
-        html = renderChart(production.name, imageDataUrl);
+        html = renderChart(production.name, imageDataUrl, data?.chartType === 'sankey');
         break;
       }
       case 'declaration':

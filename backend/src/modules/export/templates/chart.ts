@@ -11,13 +11,13 @@ export function renderChartBody(name: string, imageDataUrl: string): string {
   return `<img src="${imageDataUrl}" alt="${escapeHtml(name)}" class="exhibit-chart-img" />`;
 }
 
-export function renderChart(name: string, imageDataUrl: string): string {
+export function renderChart(name: string, imageDataUrl: string, selfTitled = false): string {
   validateDataUrl(imageDataUrl);
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8">${CSP_META}<title>${escapeHtml(name)}</title>
 <style>${BASE_STYLES}${CHART_STYLES}</style>
 </head><body>
-<h1>${escapeHtml(name)}</h1>
-<img src="${imageDataUrl}" alt="${escapeHtml(name)}" class="chart-img" />
+${selfTitled ? '' : '<h1>' + escapeHtml(name) + '</h1>'}
+<img src="${imageDataUrl}" alt="${escapeHtml(name)}" ${selfTitled ? 'style="display:block;margin:auto;max-height:168mm"' : ''} class="chart-img" />
 </body></html>`;
 }

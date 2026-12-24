@@ -5,6 +5,24 @@ import { createElement } from 'react';
 import { ChartViewer } from '@/components/Productions/ChartViewer';
 import { EXPORT_THEMES, type ExportTheme } from '@/lib/exportTheme';
 
+// Serialize only the React-rendered diagram. Case labels remain escaped SVG text.
+async function snapshotFlow(svg: SVGSVGElement) {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  copy.removeAttribute('style');
+  const image = new Image();
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+  await image.decode();
+  const out = document.createElement('canvas');
+  const { width, height } = svg.viewBox.baseVal;
+  const scale = Math.min(2, 4800 / Math.max(width, height));
+  out.width = Math.round(width * scale);
+  out.height = Math.round(height * scale);
+  const ctx = out.getContext('2d');
+  if (!ctx) throw new Error('Unable to create a chart image');
+  ctx.drawImage(image, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
+}
+
 export function useChartSnapshot() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<Root | null>(null);
@@ -50,6 +68,18 @@ export function useChartSnapshot() {
       let postCanvasWait = false;
       const timeoutAt = performance.now() + 4_000;
       const tryCapture = () => {
+        if (chartData.chartType === 'sankey') {
+          const svg = el.querySelector('svg');
+          if (svg) {
+            snapshotFlow(svg).then(resolve, reject);
+            return;
+          }
+          const issue = el.querySelector('[role="alert"]');
+          if (issue) {
+            reject(new Error(issue.textContent || 'Invalid flow chart'));
+            return;
+          }
+        }
         const canvas = containerRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
         if (!canvas || canvas.width === 0) {
           if (performance.now() > timeoutAt) {

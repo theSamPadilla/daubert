@@ -63,3 +63,15 @@ describe('NewPrimaryModal production type picker', () => {
     );
   });
 });
+
+it('offers a Sankey as a chart production', async () => {
+  mockCreateProduction.mockResolvedValue({ id: 'flow' });
+  await renderModal();
+  fireEvent.click(screen.getByRole('radio', { name: /Chart/ }));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'sankey' } });
+  fireEvent.change(screen.getByPlaceholderText('e.g. Trust Account Balance'), { target: { value: 'Flows' } });
+  fireEvent.click(screen.getByText('Create'));
+  await waitFor(() => expect(mockCreateProduction).toHaveBeenCalledWith('case-1', {
+    name: 'Flows', type: 'chart', data: { chartType: 'sankey', title: 'Flows', flows: [], height: 640 },
+  }));
+});

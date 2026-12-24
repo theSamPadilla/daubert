@@ -75,7 +75,28 @@ The TipTap editor renders these elements:
 
 ## Charts
 
-Charts store Chart.js-compatible data. The frontend renders them with react-chartjs-2.
+For a Sankey or flow of funds diagram, use a chart production with `chartType: "sankey"`. Other charts use Chart.js-compatible data.
+
+### Sankey diagrams
+
+Send the following as the chart data. Names connect rows. Each flow uses the same unit.
+
+```json
+{
+  "chartType": "sankey", "title": "Flow of funds", "unit": "ETH", "height": 640,
+  "flows": [
+    { "from": "Initial purchase", "to": "Wallet", "amount": 10 },
+    { "from": "Wallet", "to": "Exchange", "amount": 9, "note": "Deposit" },
+    { "from": "Wallet", "to": "Remaining", "amount": 1 }
+  ],
+  "nodes": [{ "name": "Remaining", "color": "#087F65", "center": 0.8 }],
+  "notes": [{ "heading": "Scope", "text": "Transfers through the reporting date." }]
+}
+```
+
+Use 1–250 positive numeric flows with endpoint names up to 48 characters. Incoming and outgoing amounts must balance at each intermediate node. Include fees and residual balances. Use distinct endpoint names for returns to prevent loops. Count transfers inside the diagram only once. Keep uncertain destinations separate. Optional node styles set order within columns, color, preferred vertical center (0–1) and hover detail. Supply up to four notes and an optional subtitle. Replace chart data to update flows. No labels or datasets are needed. Users can also paste three spreadsheet columns into the flow editor.
+
+### Chart.js charts
 
 ### Data format
 
@@ -101,6 +122,7 @@ Charts store Chart.js-compatible data. The frontend renders them with react-char
 
 | Type | Use case |
 |------|----------|
+| `sankey` | Amounts flowing between sources and destinations |
 | `bar` | Comparing quantities across categories (volume by month, balance by wallet) |
 | `line` | Trends over time (daily transaction counts, cumulative flow) |
 | `pie` | Proportional breakdown (fund distribution, token allocation) |

@@ -51,7 +51,7 @@ const PRODUCTION_TYPES: {
   {
     id: 'chart',
     label: 'Chart',
-    description: 'Line, bar, or pie chart of case data',
+    description: 'Sankey flows, line, bar, or pie charts',
     placeholder: 'e.g. Trust Account Balance',
     Icon: FaChartLine,
   },
@@ -98,6 +98,7 @@ export function NewPrimaryModal() {
 
   const [tab, setTab] = useState<PrimaryType>(newPrimaryDefault);
   const [name, setName] = useState('');
+  const [chartKind, setChartKind] = useState('bar');
   const [productionType, setProductionType] = useState<ProductionType>('report');
   const [declarationFormatId, setDeclarationFormatId] = useState<DeclarationFormatId>('ca-declaration');
   const [formats, setFormats] = useState<DeclarationFormat[]>([]);
@@ -172,7 +173,8 @@ export function NewPrimaryModal() {
           : productionType === 'chronology' ? { entries: [] }
           : productionType === 'declaration' ? { formatId: declarationFormatId }
           : productionType === 'redline' ? { sourceFileId }
-          : { chartType: 'bar', labels: [], datasets: [] };
+          : chartKind === 'sankey' ? { chartType: 'sankey', title: trimmed.slice(0, 100), flows: [], height: 640 }
+          : { chartType: chartKind, labels: [], datasets: [] };
         const prod = await apiClient.createProduction(caseId, {
           name: trimmed,
           type: productionType,
@@ -296,6 +298,18 @@ export function NewPrimaryModal() {
               })}
             </div>
           </div>
+        )}
+
+        {tab === 'production' && productionType === 'chart' && (
+          <Field label="Chart type">
+            <Select value={chartKind} onChange={e => setChartKind(e.target.value)}>
+              <option value="bar">Bar</option>
+              <option value="sankey">Sankey · Flow of funds</option>
+              <option value="line">Line</option>
+              <option value="pie">Pie</option>
+              <option value="doughnut">Doughnut</option>
+            </Select>
+          </Field>
         )}
 
         {/* Declaration format selector */}

@@ -8,6 +8,8 @@ import {
 } from 'chart.js';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import { Bar, Line, Pie, Doughnut } from 'react-chartjs-2';
+import { SankeyChart } from './SankeyChart';
+import type { SankeyData } from './sankey';
 import { applyBrandColors, getBrandChartOptions } from '@/lib/chartPalette';
 import type { ExportTheme } from '@/lib/exportTheme';
 
@@ -31,6 +33,9 @@ interface ChartViewerProps {
 }
 
 export function ChartViewer({ data, theme = 'light' }: ChartViewerProps) {
+  if (data.chartType === 'sankey') {
+    return <SankeyChart data={data as unknown as SankeyData} dark={theme === 'dark'} />;
+  }
   if (!Array.isArray(data.datasets) || !Array.isArray(data.labels)) {
     return <div className="text-red-400 text-sm">Invalid chart data: datasets and labels must be arrays.</div>;
   }

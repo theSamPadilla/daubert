@@ -10,6 +10,8 @@ import { apiClient, type Production } from '@/lib/api-client';
 import { TableProduction } from './TableProduction';
 import { ReportEditor } from './ReportEditor';
 import { ChartViewer } from './ChartViewer';
+import { SankeyEditor } from './SankeyEditor';
+import type { SankeyData } from './sankey';
 import { ChartDatasetEditor } from './ChartDatasetEditor';
 import { ChronologyTable } from './ChronologyTable';
 import { DeclarationEditor } from './DeclarationEditor';
@@ -88,10 +90,14 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
     labels?: string[];
     options?: Record<string, unknown>;
   };
+  const [flowZoom, setFlowZoom] = useState(false);
+  const [flowDraft, setFlowDraft] = useState<SankeyData | null>(null);
   const [chartDraft, setChartDraft] = useState<ChartPatch | null>(null);
   const chartDraftRef = useRef<ChartPatch | null>(null);
   useEffect(() => {
     setChartDraft(null);
+    setFlowZoom(false);
+    setFlowDraft(null);
     chartDraftRef.current = null;
   }, [production.id]);
 
@@ -218,12 +224,13 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
     [production.id, onUpdate],
   );
 
+  const chartSource = flowDraft ?? production.data;
   const currentChartHeight = liveChartHeight ?? storedChartHeight;
 
   const handleExport = useCallback(
     async (format: ExportFormat, filename: string, theme: ExportTheme, renderOpts: RenderOptions) => {
       if (production.type === 'chart' && format === 'png') {
-        const url = await snapshotChart(production.data, theme, currentChartHeight);
+        const url = await snapshotChart(chartSource, theme, currentChartHeight);
         const a = document.createElement('a');
         a.href = url;
         a.download = `${filename}.png`;
@@ -232,7 +239,7 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
       }
       let imageDataUrl: string | undefined;
       if (production.type === 'chart' && format === 'pdf') {
-        imageDataUrl = await snapshotChart(production.data, theme, currentChartHeight);
+        imageDataUrl = await snapshotChart(chartSource, theme, currentChartHeight);
       }
       await apiClient.exportProduction(production.id, format, filename, {
         imageDataUrl,
@@ -241,7 +248,7 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
         orientation: renderOpts.orientation,
       });
     },
-    [production.id, production.type, production.data, snapshotChart, currentChartHeight],
+    [production.id, production.type, chartSource, snapshotChart, currentChartHeight],
   );
 
   const handleEntryEdit = useCallback(
@@ -365,8 +372,8 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
   }, [production.id, onUpdate]);
 
   const previewGenerate = useCallback(
-    (theme: ExportTheme) => snapshotChart(production.data, theme, currentChartHeight),
-    [snapshotChart, production.data, currentChartHeight],
+    (theme: ExportTheme) => snapshotChart(chartSource, theme, currentChartHeight),
+    [snapshotChart, chartSource, currentChartHeight],
   );
 
   const data = production.data as any;
@@ -507,12 +514,23 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
           )
         )}
         {production.type === 'chart' && (() => {
-          const mergedChartData = { ...data, ...(chartDraft ?? {}) };
+          const isFlow = data.chartType === 'sankey';
+          const mergedChartData = isFlow ? flowDraft ?? data : { ...data, ...(chartDraft ?? {}) };
+          const empty = isFlow && !mergedChartData.flows?.length;
           return (
             <div>
-              <div style={{ height: liveChartHeight ?? storedChartHeight }}>
-                <ChartViewer data={mergedChartData} />
-              </div>
+              {isFlow && !empty && (
+                <button className="text-sm font-medium text-brand" onClick={() => setFlowZoom(!flowZoom)}>
+                  {flowZoom ? 'Fit to width' : 'Enlarge diagram'}
+                </button>
+              )}
+              {!empty && (
+                <div style={{ height: currentChartHeight }} className={isFlow ? 'overflow-auto' : ''}>
+                  <div style={isFlow && flowZoom ? { minWidth: 1560, minHeight: 940, height: '100%' } : { height: '100%' }}>
+                    <ChartViewer data={mergedChartData} />
+                  </div>
+                </div>
+              )}
               <div
                 className="h-4 cursor-row-resize group relative select-none flex items-center justify-center mt-1"
                 onMouseDown={startChartResize}
@@ -520,7 +538,17 @@ export function ProductionViewer({ production, onUpdate, onDelete }: ProductionV
               >
                 <div className="h-1 w-16 rounded-full bg-line-strong group-hover:bg-brand group-active:bg-brand transition-colors" />
               </div>
-              <ChartDatasetEditor data={mergedChartData} onChange={handleChartEdit} />
+              {isFlow ? (
+                <SankeyEditor key={production.id} data={mergedChartData} onChange={setFlowDraft}
+                  onSave={async next => {
+                    const updated = await apiClient.updateProduction(production.id, {
+                      data: { ...next, height: storedChartHeight },
+                    });
+                    onUpdate?.(updated);
+                    setFlowDraft(null);
+                  }}
+                />
+              ) : <ChartDatasetEditor data={mergedChartData} onChange={handleChartEdit} />}
             </div>
           );
         })()}

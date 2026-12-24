@@ -106,7 +106,7 @@ async function requestText(path: string, options?: RequestInit): Promise<string>
   return res.text();
 }
 
-async function downloadFile(path: string, filename: string, options?: RequestInit): Promise<void> {
+async function fetchDownload(path: string, options?: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {
     ...(options?.headers as Record<string, string>),
   };
@@ -125,6 +125,11 @@ async function downloadFile(path: string, filename: string, options?: RequestIni
     throw new ApiError(err.message || `Export error ${res.status}`, res.status);
   }
 
+  return res;
+}
+
+async function downloadFile(path: string, filename: string, options?: RequestInit): Promise<void> {
+  const res = await fetchDownload(path, options);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -718,6 +723,30 @@ export const apiClient = {
   // Data Room
   dataRoomListFiles: (caseId: string) =>
     request<DataRoomFile[]>(`/cases/${caseId}/data-room/files`),
+  // Use the same authenticated, case-scoped stream and audit trail as Download.
+  // Bound even a response with a missing or inaccurate Content-Length.
+  dataRoomPreview: async (caseId: string, fileId: string, maxBytes: number, signal: AbortSignal) => {
+    const res = await fetchDownload(`/cases/${caseId}/data-room/files/${fileId}/download`, { signal, cache: 'no-store' });
+    if (!res.body) throw new Error('Missing file contents');
+    const reader = res.body.getReader();
+    const parts: BlobPart[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+          await reader.cancel();
+          throw new Error('Preview size exceeded');
+        }
+        parts.push(value);
+      }
+      return new Blob(parts);
+    } finally {
+      reader.releaseLock();
+    }
+  },
   dataRoomDownload: (caseId: string, fileId: string, filename: string) =>
     downloadFile(`/cases/${caseId}/data-room/files/${fileId}/download`, filename),
   dataRoomDeleteFile: (caseId: string, fileId: string): Promise<void> =>

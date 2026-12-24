@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import {
   FaCloudArrowUp,
   FaDownload,
+  FaEye,
   FaTrash,
   FaGoogle,
   FaRegFilePdf,
@@ -38,6 +39,7 @@ import {
   planFromFileList,
   type UploadPlan,
 } from '@/lib/folder-upload';
+import { FilePreview } from '@/components/DataRoom/FilePreview';
 import { Loader } from '@/components/Common/Loader';
 import { Button } from '@/components/ui';
 import { PageHeader } from '@/components/Common/PageHeader';
@@ -98,6 +100,7 @@ export default function DataRoomPage() {
   const [error, setError] = useState<string | null>(null);
   // Neutral counterpart to `error`, for outcomes the user chose (e.g. a cancel).
   const [notice, setNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<DataRoomFile | null>(null);
   const [files, setFiles] = useState<DataRoomFile[]>([]);
   const [folders, setFolders] = useState<DataRoomFolder[]>([]);
   const [breadcrumb, setBreadcrumb] = useState<{ id: string; name: string }[]>([]);
@@ -822,20 +825,26 @@ export default function DataRoomPage() {
                                 className="w-4 h-4 accent-brand cursor-pointer"
                               />
                             </label>
-                            <div className="aspect-[4/3] flex items-center justify-center bg-surface/40 border-b border-line/60">
-                              <span className={`w-12 h-12 rounded-xl flex items-center justify-center ${tint}`}>
-                                <Icon className="w-6 h-6" />
+                            <button
+                              type="button"
+                              aria-label={`Preview ${file.name}`}
+                              onClick={() => setPreview(file)}
+                              className="block w-full text-left hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                            >
+                              <span className="aspect-[4/3] flex items-center justify-center bg-surface/40 border-b border-line/60">
+                                <span className={`w-12 h-12 rounded-xl flex items-center justify-center ${tint}`}>
+                                  <Icon className="w-6 h-6" />
+                                </span>
                               </span>
-                            </div>
-                            <div className="px-3 py-2.5 min-w-0">
-                              <div className="text-sm text-ink truncate" title={file.name}>
-                                {file.name}
-                              </div>
-                              <div className="text-xs text-ink-faint truncate">
-                                {label} · {formatBytes(file.size)}
-                              </div>
-                            </div>
-                            <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <span className="block px-3 py-2.5 min-w-0">
+                                <span className="block text-sm text-ink truncate" title={file.name}>{file.name}</span>
+                                <span className="flex items-center justify-between gap-1 text-xs text-ink-faint truncate">
+                                  {label} · {formatBytes(file.size)}
+                                  <span className="flex items-center gap-1 text-brand-ink"><FaEye /> Preview</span>
+                                </span>
+                              </span>
+                            </button>
+                            <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                               <button
                                 onClick={() => handleDownload(file)}
                                 className="p-1.5 rounded-md bg-surface/80 text-ink-faint hover:text-brand-ink transition-colors"
@@ -951,15 +960,21 @@ export default function DataRoomPage() {
                                     onChange={() => toggleFileSelected(file.id)}
                                     className={`w-4 h-4 accent-brand cursor-pointer shrink-0 transition-opacity ${selectedFileIds.has(file.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                                   />
-                                  <span
-                                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${tint}`}
+                                  <button
+                                    type="button"
+                                    className="flex items-center gap-3 min-w-0 text-left text-ink hover:text-brand-ink"
+                                    onClick={() => setPreview(file)}
+                                    aria-label={`Preview ${file.name}`}
+                                    title={`Preview ${file.name}`}
                                   >
-                                    <Icon className="w-4 h-4" />
-                                  </span>
-                                  <div className="min-w-0">
-                                    <div className="text-sm text-ink truncate">{file.name}</div>
-                                    <div className="text-xs text-ink-faint">{label}</div>
-                                  </div>
+                                    <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${tint}`}>
+                                      <Icon className="w-4 h-4" />
+                                    </span>
+                                    <span className="min-w-0">
+                                      <span className="block text-sm truncate hover:underline">{file.name}</span>
+                                      <span className="block text-xs text-ink-faint">{label}</span>
+                                    </span>
+                                  </button>
                                 </div>
                               </td>
                               <td className="px-4 py-3 text-right text-sm text-ink-muted tabular-nums whitespace-nowrap">
@@ -970,6 +985,14 @@ export default function DataRoomPage() {
                               </td>
                               <td className="px-4 py-3">
                                 <div className="flex items-center justify-end gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                                  <button
+                                    onClick={() => setPreview(file)}
+                                    className="p-2 rounded-md text-ink-faint hover:text-brand-ink hover:bg-surface-raised transition-colors"
+                                    title="Preview"
+                                    aria-label="Preview"
+                                  >
+                                    <FaEye className="w-3.5 h-3.5" />
+                                  </button>
                                   <button
                                     onClick={() => handleDownload(file)}
                                     className="p-2 rounded-md text-ink-faint hover:text-brand-ink hover:bg-surface-raised transition-colors"
@@ -1022,6 +1045,16 @@ export default function DataRoomPage() {
           )}
         </div>
       </div>
+
+      {preview && (
+        <FilePreview
+          key={preview.id}
+          caseId={caseId}
+          file={preview}
+          size={formatBytes(preview.size)}
+          onClose={() => setPreview(null)}
+        />
+      )}
 
       {/* Move-to picker modal */}
       {moveTarget && (

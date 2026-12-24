@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
+import { strToU8, zipSync } from 'fflate';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { DataRoomContents, DataRoomFile, DataRoomFolder } from '@/lib/api-client';
 
@@ -22,6 +23,7 @@ jest.mock('@/contexts/CaseContext', () => ({
 const mockDataRoomContents = jest.fn<Promise<DataRoomContents>, [string, (string | null)?]>();
 const mockDataRoomDeleteFile = jest.fn<Promise<void>, [string, string]>();
 const mockDataRoomDownload = jest.fn<Promise<void>, [string, string, string]>();
+const mockDataRoomPreview = jest.fn();
 const mockDataRoomUpload = jest.fn();
 const mockDataRoomImportFromDrive = jest.fn();
 const mockDataRoomExportToDrive = jest.fn();
@@ -35,6 +37,7 @@ jest.mock('@/lib/api-client', () => ({
     dataRoomContents: (...args: [string, (string | null)?]) => mockDataRoomContents(...args),
     dataRoomDeleteFile: (...args: [string, string]) => mockDataRoomDeleteFile(...args),
     dataRoomDownload: (...args: [string, string, string]) => mockDataRoomDownload(...args),
+    dataRoomPreview: (...args: unknown[]) => mockDataRoomPreview(...args),
     dataRoomUpload: (...args: unknown[]) => mockDataRoomUpload(...args),
     dataRoomImportFromDrive: (...args: unknown[]) => mockDataRoomImportFromDrive(...args),
     dataRoomExportToDrive: (...args: unknown[]) => mockDataRoomExportToDrive(...args),
@@ -502,5 +505,90 @@ describe('DataRoomPage', () => {
     });
 
     promptSpy.mockRestore();
+  });
+});
+
+describe('case file preview', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    URL.createObjectURL = jest.fn(() => 'blob:preview');
+    URL.revokeObjectURL = jest.fn();
+  });
+
+  it('opens an Excel workbook as a viewer, switches sheets and retains the original download', async () => {
+    mockViewerRole = 'viewer';
+    const bytes = zipSync({
+      'xl/workbook.xml': strToU8('<workbook xmlns:r="rels"><sheets><sheet name="Balances" r:id="r1"/><sheet name="Journal" r:id="r2"/></sheets></workbook>'),
+      'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="r1" Target="/xl/worksheets/sheet1.xml"/><Relationship Id="r2" Target="worksheets/sheet2.xml"/></Relationships>'),
+      'xl/worksheets/sheet1.xml': strToU8('<sheet><c r="A1" t="s"><v>0</v></c><c r="B3"><v>11.339991400000001</v></c></sheet>'),
+      'xl/sharedStrings.xml': strToU8('<sst><si><t>Balance</t></si></sst>'),
+      'xl/worksheets/sheet2.xml': strToU8('<sheet><c r="A2" s="1"><v>45292</v></c><c r="C2"><f>2+3</f><v>5</v></c><c r="Z999999"><v>4</v></c></sheet>'),
+      'xl/styles.xml': strToU8('<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>'),
+    });
+    mockDataRoomPreview.mockResolvedValue({ size: bytes.length, arrayBuffer: async () => bytes.buffer });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview evidence.xlsx' }));
+    expect(await screen.findByText('11.3399914')).toBeTruthy();
+    expect(screen.getByText('Balance')).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'B' })).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: '3' })).toBeTruthy();
+    expect(mockDataRoomPreview).toHaveBeenCalledWith('case-123', 'file-2', expect.any(Number), expect.any(AbortSignal));
+    expect(mockDataRoomDownload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Journal' }));
+    expect(screen.getByText('1/1/24')).toBeTruthy();
+    expect(screen.getByText('5')).toBeTruthy();
+    expect(screen.queryByText('Balance')).toBeNull();
+    expect(screen.getByText(/Partial preview/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Download original' }));
+    expect(mockDataRoomDownload).toHaveBeenCalledWith('case-123', 'file-2', 'evidence.xlsx');
+    fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mockDataRoomPreview.mock.calls[0][3].aborted).toBe(true);
+  });
+
+  it('previews PDFs in grid view and releases the object URL on close', async () => {
+    mockDataRoomPreview.mockResolvedValue({ size: 20, slice: () => ({ text: async () => '%PDF-' }) });
+    renderPage();
+    fireEvent.click(await screen.findByTitle('Grid view'));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview contract.pdf' }));
+    await waitFor(() => expect(document.querySelector('iframe')?.getAttribute('src')).toBe('blob:preview'));
+    fireEvent.click(screen.getByLabelText('Close preview'));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+  });
+
+  it('previews raster evidence with zoom controls and revokes the image when closed', async () => {
+    mockDataRoomContents.mockResolvedValue(contents({ files: [{ ...FAKE_FILES[0], name: 'photo.png', mimeType: 'image/png' }] }));
+    mockDataRoomPreview.mockResolvedValue({ size: 20, slice: () => ({}) });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview photo.png' }));
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    fireEvent.click(screen.getByLabelText('Zoom in'));
+    expect(image.style.width).toBe('150%');
+    fireEvent.click(screen.getByLabelText('Close preview'));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+  });
+
+  it('never frames a mislabeled HTML upload and offers a retry', async () => {
+    mockDataRoomPreview.mockResolvedValue({ size: 12, slice: () => ({ text: async () => '<html' }) });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview contract.pdf' }));
+    expect(await screen.findByText(/Preview unavailable/)).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
+
+  it('does not fetch unsupported or oversized files for preview', async () => {
+    const files = [{ ...FAKE_FILES[0], size: '100000000' }, { ...FAKE_FILES[1], name: 'archive.zip', mimeType: 'application/zip' }];
+    mockDataRoomContents.mockResolvedValue(contents({ files }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview contract.pdf' }));
+    expect(screen.getByText(/limited to 64 MB/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close preview'));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview archive.zip' }));
+    expect(screen.getByText(/no preview/)).toBeTruthy();
+    expect(mockDataRoomPreview).not.toHaveBeenCalled();
   });
 });

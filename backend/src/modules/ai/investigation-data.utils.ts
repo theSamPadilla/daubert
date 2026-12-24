@@ -9,6 +9,8 @@ export interface AgentNode {
   chain: string;
   label: string;
   color?: string;
+  size?: number;
+  position?: { x: number; y: number };
   tags: string[];
   notes?: string;
   addressType?: string;
@@ -123,6 +125,9 @@ export interface AgentEdgeBundle {
   toNodeId: string;
   token: string;
   edgeIds: string[];
+  label?: string;
+  color?: string;
+  collapsed?: boolean;
 }
 
 export interface AgentTraceData {
@@ -182,6 +187,7 @@ export function stripTraceForAgent(
   data: Record<string, unknown>,
   classifications?: Map<string, AgentAddressClassification>,
   includeNodeColors = false,
+  includeLayout = false,
 ): AgentTraceData {
   const rawNodes: any[] = (data as any)?.nodes || [];
   const rawEdges: any[] = (data as any)?.edges || [];
@@ -198,7 +204,10 @@ export function stripTraceForAgent(
     address: n.address,
     chain: n.chain,
     label: n.label,
-    ...(includeNodeColors && typeof n.color === 'string' ? { color: n.color } : {}),
+    ...((includeNodeColors || includeLayout) && typeof n.color === 'string' ? { color: n.color } : {}),
+    ...(includeLayout && Number.isFinite(n.size) && { size: n.size }),
+    ...(includeLayout && Number.isFinite(n.position?.x) && Number.isFinite(n.position?.y)
+      && { position: { x: n.position.x, y: n.position.y } }),
     tags: n.tags ?? [],
     notes: n.notes || undefined,
     ...resolveNodeClassification(n, classifications),
@@ -248,6 +257,9 @@ export function stripTraceForAgent(
     toNodeId: b.toNodeId,
     token: b.token,
     edgeIds: b.edgeIds ?? [],
+    ...(includeLayout && typeof b.label === 'string' && { label: b.label }),
+    ...(includeLayout && typeof b.color === 'string' && { color: b.color }),
+    ...(includeLayout && typeof b.collapsed === 'boolean' && { collapsed: b.collapsed }),
   }));
 
   return { nodes, edges, groups, edgeBundles };

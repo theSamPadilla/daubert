@@ -12,6 +12,7 @@ import { edgeIdentityKey } from '../../generated/shared/edge-identity';
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
 const mockTraceRepo = {
+  countBy: jest.fn(),
   find: jest.fn(),
   findOneBy: jest.fn(),
   create: jest.fn(),
@@ -112,6 +113,15 @@ describe('TracesService', () => {
       expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(PRINCIPAL, CASE_ID, 'editor');
     });
 
+    it('assigns the next palette color to an MCP trace after checking editor access', async () => {
+      const agent = { kind: 'mcp' as const, userId: USER_ID, organizationId: 'org', sessionId: 'session' };
+      mockTraceRepo.countBy.mockResolvedValue(1);
+      const layer = await service.create(INV_ID, { name: 'Transfers', visible: false }, agent);
+      expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(agent, CASE_ID, 'editor');
+      expect(mockTraceRepo.countBy).toHaveBeenCalledWith({ investigationId: INV_ID });
+      expect(layer).toMatchObject({ color: '#10b981', visible: false });
+    });
+
     it('update calls assertRole with editor', async () => {
       await service.update('trace-1', { name: 'X' }, PRINCIPAL);
       expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(PRINCIPAL, CASE_ID, 'editor');
@@ -174,7 +184,7 @@ describe('TracesService', () => {
       expect(mockInvRepo.findOneBy).toHaveBeenCalledWith({ id: INV_ID });
       expect(mockTraceRepo.find).toHaveBeenCalledWith({
         where: { investigationId: INV_ID },
-        order: { createdAt: 'ASC' },
+        order: { createdAt: 'ASC', id: 'ASC' },
       });
     });
 
@@ -326,6 +336,53 @@ describe('TracesService', () => {
     });
   });
 
+  describe('addWallet', () => {
+    const agent = { kind: 'mcp' as const, userId: USER_ID, organizationId: 'org', sessionId: 'session' };
+    const wallet = {
+      address: '0x' + 'Ab'.repeat(20), chain: 'ethereum', position: { x: -10, y: 2 },
+      size: 90, label: 'Wallet', notes: 'Note', color: '#10b981',
+    };
+    let trace: TraceEntity;
+    beforeEach(() => {
+      trace = structuredClone(traceWithData);
+      mockTraceRepo.findOneBy.mockResolvedValue(trace);
+      mockInvRepo.findOneBy.mockResolvedValue(investigation);
+      mockTraceRepo.save.mockImplementation(e => Promise.resolve(e));
+    });
+
+    it('adds a standalone wallet without modifying unrelated graph data and is safe to retry', async () => {
+      const result = await service.addWallet(trace.id, wallet, agent);
+      expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(agent, CASE_ID, 'editor');
+      expect(result.created).toBe(true);
+      const address = wallet.address.toLowerCase();
+      expect(trace.data).toEqual({ ...traceWithData.data, nodes: [
+        ...(traceWithData.data.nodes as any[]),
+        expect.objectContaining({ ...wallet, address, id: result.nodeId, parentTrace: trace.id,
+          explorerUrl: 'https://etherscan.io/address/' + address }),
+      ] });
+      const again = await service.addWallet(trace.id, { ...wallet, address, label: 'Do not overwrite' }, agent);
+      expect(again).toEqual({ nodeId: result.nodeId, created: false });
+      expect(mockTraceRepo.save).toHaveBeenCalledTimes(1);
+      expect((trace.data.nodes as any[])[3].label).toBe(wallet.label);
+      await expect(service.addWallet(trace.id, { ...wallet, chain: 'base' }, agent)).rejects.toThrow(BadRequestException);
+    });
+
+    it('preserves case for Bitcoin and adds a default position when none is supplied', async () => {
+      const address = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
+      await service.addWallet(trace.id, { chain: 'bitcoin', address }, agent);
+      expect((trace.data.nodes as any[])[3]).toMatchObject({ address, position: { x: 150, y: 100 } });
+    });
+
+    it('enforces the editor gate before validating the address against the chain', async () => {
+      const invalid = { ...wallet, chain: 'bitcoin' };
+      mockCaseAccess.assertRole.mockRejectedValueOnce(new ForbiddenException());
+      await expect(service.addWallet(trace.id, invalid, agent)).rejects.toThrow(ForbiddenException);
+      await expect(service.addWallet(trace.id, invalid, agent)).rejects.toThrow(BadRequestException);
+      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(trace).toEqual(traceWithData);
+    });
+  });
+
   describe('updateNodes', () => {
     const agent = { kind: 'mcp' as const, userId: USER_ID, organizationId: 'org', sessionId: 'session' };
     let trace: TraceEntity;
@@ -344,10 +401,12 @@ describe('TracesService', () => {
       const expected = structuredClone(trace);
       const updated = expected.data.nodes as Record<string, unknown>[];
       Object.assign(updated[0], { color: '#10b981', label: 'Sample 1' });
+      Object.assign(updated[1], { position: { x: -20, y: 4 }, size: 60 });
       updated[2].notes = 'Three inputs';
 
       await service.updateNodes(trace.id, [
         { nodeId: 'n1', label: 'Sample 1', color: '#10b981' },
+        { nodeId: 'n2', position: { x: -20, y: 4 }, size: 60 },
         { nodeId: 'n3', notes: 'Three inputs' },
       ], agent);
 

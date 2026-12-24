@@ -102,6 +102,15 @@ describe('InvestigationsService', () => {
     service = module.get<InvestigationsService>(InvestigationsService);
   });
 
+  it('loads the trace sidebar in stable creation order', async () => {
+    mockInvRepo.findOne.mockResolvedValueOnce({ id: 'inv-1', caseId: 'case-1', traces: [] });
+    await service.findOne('inv-1', { kind: 'user', userId: 'user-1' });
+    expect(mockInvRepo.findOne).toHaveBeenCalledWith({
+      where: { id: 'inv-1' }, relations: ['traces'],
+      order: { traces: { createdAt: 'ASC', id: 'ASC' } },
+    });
+  });
+
   // ── create ───────────────────────────────────────────────────────────────
   //
   // create() must mint the investigation's first trace in the same call — an

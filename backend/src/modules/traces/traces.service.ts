@@ -18,7 +18,8 @@ import { CreateGroupDto, UpdateGroupDto } from './dto/group.dto';
 import { CreateEdgeBundleDto, UpdateEdgeBundleDto } from './dto/bundle.dto';
 import { ImportTransactionItem, ImportTransactionsDto } from './dto/import-transactions.dto';
 import { SearchBetweenDto, WalletSetDto } from './dto/search-between.dto';
-import { normalizeAddressForChain } from '../../generated/shared/address';
+import { normalizeAddressForChain, validateAddressForChain } from '../../generated/shared/address';
+import { traceColorForIndex } from '../../generated/shared/trace-colors';
 import { edgeIdentityKey } from '../../generated/shared/edge-identity';
 import { planJunction } from '../../generated/shared/utxo';
 import { normalizeLabels } from './label-schema';
@@ -44,6 +45,10 @@ function addressKey(addr: string, chain: string | undefined): string {
   return addr.trim().toLowerCase();
 }
 
+type NodeStyle = Pick<UpdateNodeDto, 'color' | 'label' | 'notes' | 'size'> & {
+  position?: { x: number; y: number };
+};
+
 @Injectable()
 export class TracesService {
   private static readonly WALLET_CAP_PER_SIDE = 25;
@@ -63,7 +68,7 @@ export class TracesService {
     await this.caseAccess.assertRole(principal, inv.caseId, 'viewer');
     return this.repo.find({
       where: { investigationId },
-      order: { createdAt: 'ASC' },
+      order: { createdAt: 'ASC', id: 'ASC' },
     });
   }
 
@@ -90,9 +95,14 @@ export class TracesService {
       }
     }
 
+    // The browser picks the next palette entry before posting. MCP callers
+    // can instead let the server do so after checking the investigation.
+    const color = dto.color || (principal.kind === 'mcp'
+      ? traceColorForIndex(await this.repo.countBy({ investigationId }))
+      : null);
     const entity = this.repo.create({
       name: dto.name,
-      color: dto.color || null,
+      color,
       visible: dto.visible ?? true,
       collapsed: dto.collapsed ?? false,
       data,
@@ -138,9 +148,56 @@ export class TracesService {
     return nodes[idx];
   }
 
+  async addWallet(
+    traceId: string,
+    wallet: NodeStyle & { address: string; chain: string },
+    principal: AccessPrincipal,
+  ) {
+    const trace = await this.findOne(traceId, principal, 'editor');
+    const { chain, position, size, color, label, notes } = wallet;
+    const address = normalizeAddressForChain(wallet.address, chain);
+    const invalid = validateAddressForChain(address, chain);
+    if (invalid) throw new BadRequestException(invalid);
+
+    const nodes = (trace.data?.nodes ?? []) as Array<{
+      id: string; address?: string; chain?: string; position?: { x: number; y: number };
+    }>;
+    // Match the transaction importer's lookup key, but never conflate a
+    // different network or case-sensitive address with the requested wallet.
+    const key = addressKey(address, chain);
+    const existing = nodes.find(n => n.address && addressKey(n.address, n.chain) === key);
+    if (existing) {
+      if (existing.chain !== chain || normalizeAddressForChain(existing.address!, chain) !== address) {
+        throw new BadRequestException('This address conflicts with an existing wallet in the trace. Use a separate trace.');
+      }
+      return { nodeId: existing.id, created: false };
+    }
+
+    const node = {
+      id: crypto.randomUUID(),
+      address,
+      chain,
+      parentTrace: traceId,
+      label: label ?? `${address.slice(0, 6)}…${address.slice(-4)}`,
+      notes: notes ?? '',
+      tags: [],
+      addressType: 'unknown',
+      explorerUrl: explorerAddressUrl(chain, address),
+      position: position ?? {
+        x: nodes.reduce((max, n) => Math.max(max, n.position?.x ?? 0), 0) + 150,
+        y: 100,
+      },
+      ...(size !== undefined && { size }),
+      ...(color !== undefined && { color }),
+    };
+    trace.data = { ...trace.data, nodes: [...nodes, node] };
+    await this.repo.save(trace);
+    return { nodeId: node.id, created: true };
+  }
+
   async updateNodes(
     traceId: string,
-    updates: Array<{ nodeId: string } & Pick<UpdateNodeDto, 'color' | 'label' | 'notes'>>,
+    updates: Array<{ nodeId: string } & NodeStyle>,
     principal: AccessPrincipal,
   ) {
     const trace = await this.findOne(traceId, principal, 'editor');
@@ -156,12 +213,14 @@ export class TracesService {
     const updated = nodes.map((node) => {
       const changes = selected.get(node.id);
       if (!changes) return node;
-      const { color, label, notes } = changes;
+      const { color, label, notes, size, position } = changes;
       return {
         ...node,
         ...(color !== undefined && { color }),
         ...(label !== undefined && { label }),
         ...(notes !== undefined && { notes }),
+        ...(size !== undefined && { size }),
+        ...(position !== undefined && { position }),
       };
     });
     trace.data = { ...trace.data, nodes: updated };

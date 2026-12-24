@@ -206,7 +206,10 @@ Used by `DeclarantsModule` to prefill the declarant form; the draft is reviewed 
 | Navigate | `list_cases`, `get_case`, `list_investigations` |
 | Read | `get_case_data`, `get_investigation`, `read_production`, `query_labeled_entities`, `get_skill`, `get_declarants`, `get_declaration_library`, `list_data_room_files`, `read_data_room_file` |
 | Blockchain | `blockchain_fetch_history`, `blockchain_get_transaction`, `blockchain_get_address_info` |
-| Write | `create_investigation`, `import_transactions`, `update_trace_nodes`, `create_production`, `update_production` |
+| Write | `create_investigation`, `create_trace`, `update_trace`, `add_trace_wallet`, `import_transactions`, `update_trace_nodes`, `create_trace_bundle`, `create_production`, `update_production` |
+| Export | `export_graph`, `export_table`, `export_chronology` |
+
+Set `initialTraceName` when creating an investigation to name the first layer. Editors can add layers, change visibility, place standalone wallets and bundle transfers. Read back the saved graph using `get_investigation` with `includeLayout: true`. See [graph mutations](../backend/src/skills/graph-mutations.md) for fields and examples.
 
 `list_data_room_files` / `read_data_room_file` give MCP the same data-room file access as chat — full manifest (up to 500 files) and extracted-text/image reads, both viewer-gated (see [data-room.md](./data-room.md)).
 

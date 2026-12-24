@@ -5,11 +5,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CaseActivityService } from '../../case-activity/case-activity.service';
 import { ActivityOutcome, mcpToolOutcome, thrownOutcome } from '../../case-activity/activity-summaries';
 import { CaseAccessService } from '../../auth/case-access.service';
+import { InvestigationEntity } from '../../../database/entities/investigation.entity';
 import { TraceEntity } from '../../../database/entities/trace.entity';
 import { ProductionEntity } from '../../../database/entities/production.entity';
 import type { AuthSuccess } from '../mcp-auth.helper';
 
-type CaseRef = { arg: 'caseId' } | { arg: 'traceId' } | { arg: 'productionId' };
+type CaseRef = { arg: 'caseId' | 'investigationId' | 'traceId' | 'productionId'; targetOnly?: boolean };
 
 /** How each case-scoped MCP tool names its case. */
 export const MCP_CASE_TOOLS: Record<string, CaseRef> = {
@@ -26,7 +27,11 @@ export const MCP_CASE_TOOLS: Record<string, CaseRef> = {
   create_investigation: { arg: 'caseId' },
   create_production: { arg: 'caseId' },
   import_transactions: { arg: 'traceId' },
-  update_trace_nodes: { arg: 'traceId' },
+  create_trace: { arg: 'investigationId', targetOnly: true },
+  update_trace: { arg: 'traceId', targetOnly: true },
+  add_trace_wallet: { arg: 'traceId', targetOnly: true },
+  create_trace_bundle: { arg: 'traceId', targetOnly: true },
+  update_trace_nodes: { arg: 'traceId', targetOnly: true },
   update_production: { arg: 'productionId' },
 };
 
@@ -55,6 +60,7 @@ export class McpActivityRecorder {
     private readonly caseAccess: CaseAccessService,
     @InjectRepository(TraceEntity) private readonly traceRepo: Repository<TraceEntity>,
     @InjectRepository(ProductionEntity) private readonly productionRepo: Repository<ProductionEntity>,
+    @InjectRepository(InvestigationEntity) private readonly investigationRepo: Repository<InvestigationEntity>,
   ) {}
 
   wrap(server: McpServer, auth: AuthSuccess): McpServer {
@@ -84,6 +90,7 @@ export class McpActivityRecorder {
       if (!caseId) return;
       // Only cases the caller can see: a denied call must not write into another team's log.
       await this.caseAccess.assertAccess(auth.principal, caseId);
+      const ref = MCP_CASE_TOOLS[name];
       await this.activity.record({
         caseId,
         userId: auth.principal.userId,
@@ -92,7 +99,7 @@ export class McpActivityRecorder {
         mcpSessionId: auth.session.id,
         action: name,
         // Keep free-form labels and notes out of the activity feed.
-        input: name === 'update_trace_nodes' ? { traceId: args.traceId } : args,
+        input: ref.targetOnly ? { [ref.arg]: args[ref.arg] } : args,
         status: outcome.status,
         summary: outcome.summary,
       });
@@ -106,6 +113,12 @@ export class McpActivityRecorder {
     const value = args[ref.arg];
     if (typeof value !== 'string') return null;
     if (ref.arg === 'caseId') return value;
+    if (ref.arg === 'investigationId') {
+      const investigation = await this.investigationRepo.findOne({
+        where: { id: value }, select: { id: true, caseId: true },
+      });
+      return investigation?.caseId ?? null;
+    }
     if (ref.arg === 'traceId') {
       const trace = await this.traceRepo.findOne({
         where: { id: value },

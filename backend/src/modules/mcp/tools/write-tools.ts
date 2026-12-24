@@ -2,6 +2,9 @@
  * WriteToolsService — mutation MCP tools for the BYOA MCP session.
  *
  *   - create_investigation   → InvestigationsService.create
+ *   - create_trace / update_trace → TracesService.create / update
+ *   - add_trace_wallet       → TracesService.addWallet
+ *   - create_trace_bundle    → registerBundleTool
  *   - import_transactions    → TracesService.importTransactions
  *   - update_trace_nodes     → TracesService.updateNodes
  *   - create_production      → ProductionsService.create
@@ -62,6 +65,8 @@ import { ImportTransactionItem } from '../../traces/dto/import-transactions.dto'
 import { AgentAuditService } from '../agent-audit.service';
 import { AuthSuccess } from '../mcp-auth.helper';
 import { errorResult, textResult } from './tool-utils';
+import { ON_CHAIN_CHAIN_IDS } from '../../../generated/shared/chains';
+import { registerBundleTool } from './bundle-tools';
 
 // ---------------------------------------------------------------------------
 // Input schemas (zod raw shapes — see NavigateToolsService docstring for why).
@@ -162,6 +167,23 @@ export const importTxItemSchema = z.object({
     .optional(),
 });
 
+const traceName = z.string().trim().min(1).max(200);
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const traceOptions = {
+  color: color.optional(),
+  visible: z.boolean().optional(),
+  collapsed: z.boolean().optional(),
+};
+const coordinate = z.number().min(-1_000_000).max(1_000_000);
+const nodeFields = {
+  color: color.optional(),
+  label: z.string().max(500).optional(),
+  notes: z.string().max(10000).optional(),
+  size: z.number().int().min(30).max(120).optional(),
+  position: z.strictObject({ x: coordinate, y: coordinate }).optional(),
+};
+const editableFields = Object.keys(nodeFields) as Array<keyof typeof nodeFields>;
+
 @Injectable()
 export class WriteToolsService {
   constructor(
@@ -232,18 +254,19 @@ export class WriteToolsService {
       'create_investigation',
       {
         description:
-          'Create a new investigation under a case. Requires editor access.',
+          'Create an investigation and its first trace. Use initialTraceName to name that trace, then create_trace for additional layers. Requires editor access.',
         inputSchema: {
           caseId: z.string().uuid(),
           name: z.string(),
           notes: z.string().optional(),
+          initialTraceName: traceName.optional(),
         },
       },
-      async ({ caseId, name, notes }) => {
+      async ({ caseId, name, notes, initialTraceName }) => {
         const targetRef = `case:${caseId}`;
         try {
           await this.caseAccess.assertRole(principal, caseId, 'editor');
-          const dto = { name, ...(notes !== undefined ? { notes } : {}) };
+          const dto = { name, ...(notes !== undefined && { notes }), ...(initialTraceName && { initialTraceName }) };
           const created = await this.investigationsService.create(caseId, dto);
           await audit('create_investigation', targetRef, 'ok', {
             investigationId: (created as { id: string }).id,
@@ -256,6 +279,79 @@ export class WriteToolsService {
         }
       },
     );
+
+    // Never accept a caller-supplied graph blob. These tools edit layer
+    // metadata or append one wallet while preserving the rest of the trace.
+    server.registerTool(
+      'create_trace',
+      {
+        description: 'Create an empty trace (graph layer) in an existing investigation. Defaults to visible, expanded and the next palette color. Use #RRGGBB for color. Requires editor access.',
+        inputSchema: { investigationId: z.string().uuid(), name: traceName, ...traceOptions },
+      },
+      async ({ investigationId, name, color, visible, collapsed }) => {
+        const target = `investigation:${investigationId}`;
+        try {
+          const layer = await this.tracesService.create(investigationId, {
+            name, color, visible, collapsed, data: { nodes: [], edges: [] },
+          }, principal);
+          await audit('create_trace', target, 'ok', { traceId: layer.id });
+          return textResult({ traceId: layer.id, investigationId, name: layer.name,
+            color: layer.color, visible: layer.visible, collapsed: layer.collapsed });
+        } catch (e) {
+          await audit('create_trace', target, 'error', { message: e instanceof Error ? e.message : String(e) });
+          return errorResult(e);
+        }
+      },
+    );
+
+    server.registerTool(
+      'update_trace',
+      {
+        description: 'Rename, show, hide, collapse, expand or recolor (#RRGGBB) an existing trace. Supply at least one change. Omitted settings and graph contents are preserved. Requires editor access.',
+        inputSchema: { traceId: z.string().uuid(), name: traceName.optional(), ...traceOptions },
+      },
+      async ({ traceId, name, color, visible, collapsed }) => {
+        const target = `trace:${traceId}`;
+        try {
+          const changes = { name, color, visible, collapsed };
+          const fields = Object.entries(changes).filter(([, value]) => value !== undefined).map(([key]) => key);
+          if (!fields.length) throw new Error('Supply name, color, visible or collapsed');
+          const layer = await this.tracesService.update(traceId, changes, principal);
+          await audit('update_trace', target, 'ok', { fields });
+          return textResult({ traceId, investigationId: layer.investigationId, name: layer.name,
+            color: layer.color, visible: layer.visible, collapsed: layer.collapsed });
+        } catch (e) {
+          await audit('update_trace', target, 'error', { message: e instanceof Error ? e.message : String(e) });
+          return errorResult(e);
+        }
+      },
+    );
+
+    server.registerTool(
+      'add_trace_wallet',
+      {
+        description: 'Add one wallet to a trace without creating a transaction. Optional fields include color (#RRGGBB), size (30–120) and graph position {x, y}. An existing wallet in this trace is returned unchanged. Requires editor access.',
+        inputSchema: {
+          traceId: z.string().uuid(),
+          chain: z.enum(ON_CHAIN_CHAIN_IDS),
+          address: z.string().trim().min(1).max(100),
+          ...nodeFields,
+        },
+      },
+      async ({ traceId, ...wallet }) => {
+        const target = `trace:${traceId}`;
+        try {
+          const result = await this.tracesService.addWallet(traceId, wallet, principal);
+          await audit('add_trace_wallet', target, 'ok', result);
+          return textResult({ traceId, ...result });
+        } catch (e) {
+          await audit('add_trace_wallet', target, 'error', { message: e instanceof Error ? e.message : String(e) });
+          return errorResult(e);
+        }
+      },
+    );
+
+    registerBundleTool(server, this.tracesService, principal, audit);
 
     // -----------------------------------------------------------------------
     // import_transactions — add parsed transactions to a trace.
@@ -319,16 +415,14 @@ export class WriteToolsService {
     server.registerTool(
       'update_trace_nodes',
       {
-        description: 'Edit labels, notes or colors (#RRGGBB) on 1–100 distinct existing nodes in one trace. Supply node IDs from get_investigation. Omitted fields are preserved. Notes replace existing text. Requires editor access.',
+        description: 'Edit labels, notes, colors (#RRGGBB), sizes (30–120) or positions {x, y} on 1–100 distinct existing nodes in one trace. Supply node IDs from get_investigation. Omitted fields are preserved. Notes replace existing text. Requires editor access.',
         inputSchema: {
           traceId: z.string().uuid(),
           updates: z.array(z.strictObject({
             nodeId: z.string().min(1).max(200),
-            color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-            label: z.string().max(500).optional(),
-            notes: z.string().max(10000).optional(),
+            ...nodeFields,
           }).refine(
-            (item) => item.color !== undefined || item.label !== undefined || item.notes !== undefined,
+            (item) => editableFields.some((field) => item[field] !== undefined),
             'Each update must change at least one field',
           )).min(1).max(100).refine(
             (items) => new Set(items.map((item) => item.nodeId)).size === items.length,
@@ -340,7 +434,7 @@ export class WriteToolsService {
         const targetRef = `trace:${traceId}`;
         try {
           const result = await this.tracesService.updateNodes(traceId, updates, principal);
-          const fields = (['color', 'label', 'notes'] as const).filter(
+          const fields = editableFields.filter(
             (field) => updates.some((item) => item[field] !== undefined),
           );
           const detail = { nodeIds: result.nodeIds, count: result.count, fields };

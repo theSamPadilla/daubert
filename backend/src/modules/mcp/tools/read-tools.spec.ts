@@ -346,7 +346,7 @@ describe('ReadToolsService', () => {
       expect(find).toHaveBeenCalledWith({
         where: { caseId: CASE_ID },
         relations: ['traces'],
-        order: { createdAt: 'ASC' },
+        order: { createdAt: 'ASC', traces: { createdAt: 'ASC', id: 'ASC' } },
       });
       expect(result.isError).toBeUndefined();
 
@@ -403,6 +403,7 @@ describe('ReadToolsService', () => {
       expect(findOne).toHaveBeenCalledWith({
         where: { id: INV_ID, caseId: CASE_ID },
         relations: ['traces'],
+        order: { traces: { createdAt: 'ASC', id: 'ASC' } },
       });
       expect(result.isError).toBeUndefined();
 
@@ -431,6 +432,29 @@ describe('ReadToolsService', () => {
       });
 
       expect(investigationRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('returns layer settings, wallet layout and bundle styling only when requested', async () => {
+      const trace = {
+        id: 't1', name: 'Overview', color: '#012345', visible: false, collapsed: true,
+        data: {
+          nodes: [{ id: 'n1', position: { x: -1, y: 5 }, size: 100, color: '#ffffff' }],
+          edgeBundles: [{ id: 'b1', edgeIds: ['e1', 'e2'], label: 'Transfers', color: '#bbbbbb', collapsed: true }],
+        },
+      };
+      const { server } = buildService({
+        investigationRepo: {
+          findOne: jest.fn().mockResolvedValue({ id: INV_ID, traces: [trace] }),
+          find: jest.fn().mockResolvedValue([{ id: INV_ID, traces: [trace] }]),
+        },
+      });
+      const result = await callTool(server, 'get_investigation', {
+        caseId: CASE_ID, investigationId: INV_ID, includeLayout: true,
+      });
+      const { data, ...metadata } = trace;
+      expect(JSON.parse(result.content[0].text).traces[0]).toMatchObject({ ...metadata, ...data });
+      const summary = await callTool(server, 'get_investigation', { caseId: CASE_ID, includeLayout: true });
+      expect(JSON.parse(summary.content[0].text)[0].traces[0]).toEqual({ ...metadata, nodeCount: 1, edgeCount: 0 });
     });
 
     it('optionally returns saved colors without exposing layout or adding defaults', async () => {

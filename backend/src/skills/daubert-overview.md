@@ -71,9 +71,13 @@ Supported chains: `ethereum`, `polygon`, `arbitrum`, `base`, `tron`.
 
 | Tool | What it does |
 |------|-------------|
-| `create_investigation` | Create a new investigation inside a case |
+| `create_investigation` | Create an investigation with its first trace. Set `initialTraceName` to name it. |
+| `create_trace` | Add an empty layer to an existing investigation. Set `visible` to false for a draft layer. |
+| `update_trace` | Change a layer’s name, visibility, collapsed state or color. |
+| `add_trace_wallet` | Add a wallet to a trace without creating a transfer. |
+| `create_trace_bundle` | Group transfers between the same two wallets on one expandable line. |
 | `import_transactions` | Import transaction records into a trace (creates nodes + edges) |
-| `update_trace_nodes` | Edit labels, notes or colors on existing nodes in one trace using their node IDs |
+| `update_trace_nodes` | Edit labels, notes, colors, sizes or positions on existing nodes using their IDs |
 | `create_production` | Create a new production (report, chart, chronology, declaration, or redline) |
 | `update_production` | Update an existing production's content |
 
@@ -83,7 +87,7 @@ Supported chains: `ethereum`, `polygon`, `arbitrum`, `base`, `tron`.
 2. **Fetch on-chain data**: call `blockchain_fetch_history` for the address(es) of interest. Results are pre-truncated to ~8 KB; use `page` and `limit` params to paginate if `truncated: true`.
 3. **Filter and transform client-side**: select the transactions you want (by token, direction, time range, counterparties). Convert amounts to human-readable form (÷ 10^decimals). Map fields to the `import_transactions` shape: `{ from, to, txHash, chain, timestamp, amount, token, blockNumber?, fromLabel?, toLabel? }`.
 4. **Import**: call `import_transactions` with the transformed records and the target `traceId`. The endpoint deduplicates by `{txHash}-{from}-{to}` — safe to call multiple times with overlapping data.
-5. **Edit nodes** (optional). Read the graph with `get_investigation` and `includeNodeColors: true`. Match the target addresses to node IDs within the trace. Call `update_trace_nodes` with `traceId` and an `updates` array. Each item needs `nodeId` and at least one of `label`, `notes` or `color` (#RRGGBB). Omit unchanged fields. Notes replace existing text, so preserve relevant notes when adding context. Reread the graph to verify the edits.
+5. **Edit nodes** (optional). Read the graph with `get_investigation` and `includeLayout: true` to check the saved layer settings, node appearance and transfer groups. Match the target addresses to node IDs within the trace. Call `update_trace_nodes` with `traceId` and an `updates` array. Each item needs `nodeId` and at least one of `label`, `notes`, `color` (#RRGGBB), `size` (30–120) or `position` ({x, y}). Omit unchanged fields. Notes replace existing text, so preserve relevant notes when adding context. Reread the graph to verify the edits.
 6. **Produce a deliverable** (optional): call `create_production` to generate a report or chart from the investigation data.
 
 For detailed Etherscan/Tronscan endpoint formats, call `get_skill` with name `etherscan-apis` or `tronscan-apis`.

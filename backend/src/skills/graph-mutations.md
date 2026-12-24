@@ -1,11 +1,21 @@
 ---
 name: graph-mutations
-description: How to add, edit, and delete nodes, edges, and groups in the investigation graph via scripts
+description: Manage trace layers, wallets and transfer groups over MCP, or edit graph data in the in-app script environment
 ---
 
-# Graph Mutations via Scripts
+# Editing investigation graphs
 
-Add, edit, and delete wallet nodes, transaction edges, and groups in the investigation graph by writing scripts that call the backend API.
+## Managing trace layers over MCP
+
+An investigation contains independently visible trace layers. Editors can use these MCP tools directly. Send writes to the same trace one at a time and check the result with `get_investigation` using `caseId`, `investigationId` and `includeLayout: true`.
+
+1. When creating an investigation, set `initialTraceName` in `create_investigation` to name the first layer. For an existing layer, find its ID with `get_investigation` and rename it with `update_trace`.
+2. Call `create_trace` with `investigationId` and `name` to add a layer. The new layer starts empty, visible and expanded. Optional settings are `visible`, `collapsed` and `color` (#RRGGBB). Set `visible` to false to keep an unfinished layer out of the saved view and exports. Use the returned `traceId` for subsequent edits.
+3. Call `update_trace` with `traceId` and any of `name`, `visible`, `collapsed` or `color`. Omitted fields and graph contents stay intact.
+4. To show a wallet without any transfers, call `add_trace_wallet` with `traceId`, `chain` and `address`. You can supply `label`, `notes`, `color`, `position` ({x, y} in graph coordinates) and `size` (30–120). If the same wallet already exists in this trace, the tool returns its `nodeId` with `created: false`. Use `update_trace_nodes` for changes.
+5. Import supported transactions with `import_transactions`. To show one expandable line for 2–500 transfers, call `create_trace_bundle` with `traceId`, distinct `edgeIds` and optional `label` and `color`. The edges must belong to that trace, share source, destination, chain and asset, and be outside other bundles. Each underlying transfer remains in the graph. Count it once.
+
+The scripts below run only in Daubert’s in-app environment. MCP clients use the registered tools.
 
 ## Exporting the graph
 
@@ -15,13 +25,13 @@ The first block describes the file. Save the PNG image data or the embedded PDF 
 
 ## Editing existing nodes over MCP
 
-Use `get_investigation` with the case ID, investigation ID and `includeNodeColors: true`. Match each address to its node ID in the intended trace. Editors can send up to 100 distinct node IDs in one `update_trace_nodes` call.
+Use `get_investigation` with the case ID, investigation ID and `includeLayout: true`. Use `includeNodeColors: true` alone for a smaller response with just node colors added. Match each address to its node ID in the intended trace. Editors can send up to 100 distinct node IDs in one `update_trace_nodes` call.
 
 ```json
 {
   "traceId": "00000000-0000-4000-8000-000000000001",
   "updates": [
-    { "nodeId": "node-1", "label": "Deposit 1", "color": "#10b981" },
+    { "nodeId": "node-1", "label": "Deposit 1", "color": "#10b981", "size": 90, "position": { "x": 0, "y": 120 } },
     { "nodeId": "node-2", "notes": "Matched to the transfer receipt." }
   ]
 }

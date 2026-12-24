@@ -210,16 +210,17 @@ export class ReadToolsService {
       'get_investigation',
       {
         description:
-          "Read an investigation's graph. With only caseId: returns a summary of every investigation in the case (id, name, notes, and per-trace node/edge counts). With investigationId: returns the full graph per trace — nodes, edges (denormalized with from/to addresses), groups, and bundles, with visual metadata stripped by default. Set includeNodeColors to true to read saved node colors. Optional address and token filters narrow to matching nodes/edges. Requires viewer access.",
+          "Read an investigation's graph. With only caseId: returns a summary of every investigation in the case (id, name, notes, and per-trace node/edge counts). With investigationId: returns the full graph per trace — nodes, edges (denormalized with from/to addresses), groups, and bundles, with visual metadata stripped by default. Use includeNodeColors for node colors or includeLayout for trace settings, wallet colors, sizes and positions, and bundle labels, colors and collapse state. Optional address and token filters narrow to matching nodes/edges. Requires viewer access.",
         inputSchema: {
           caseId: z.string().uuid(),
           investigationId: z.string().uuid().optional(),
           address: z.string().optional(),
           token: z.string().optional(),
           includeNodeColors: z.boolean().optional(),
+          includeLayout: z.boolean().optional(),
         },
       },
-      async ({ caseId, investigationId, address, token, includeNodeColors }) => {
+      async ({ caseId, investigationId, address, token, includeNodeColors, includeLayout }) => {
         try {
           await this.caseAccess.assertRole(principal, caseId, 'viewer');
 
@@ -227,7 +228,7 @@ export class ReadToolsService {
             const rows = await this.investigationRepo.find({
               where: { caseId },
               relations: ['traces'],
-              order: { createdAt: 'ASC' },
+              order: { createdAt: 'ASC', traces: { createdAt: 'ASC', id: 'ASC' } },
             });
             const summaries = rows.map((inv) => ({
               id: inv.id,
@@ -236,6 +237,7 @@ export class ReadToolsService {
               traces: inv.traces.map((t) => ({
                 id: t.id,
                 name: t.name,
+                ...(includeLayout && { visible: t.visible, collapsed: t.collapsed, color: t.color }),
                 nodeCount: ((t.data as any)?.nodes?.length) || 0,
                 edgeCount: ((t.data as any)?.edges?.length) || 0,
               })),
@@ -246,6 +248,7 @@ export class ReadToolsService {
           const inv = await this.investigationRepo.findOne({
             where: { id: investigationId, caseId },
             relations: ['traces'],
+            order: { traces: { createdAt: 'ASC', id: 'ASC' } },
           });
           if (!inv) {
             return {
@@ -269,9 +272,14 @@ export class ReadToolsService {
           const classifications = await this.addressClassificationsService.lookupMany(pairs);
 
           const traces = inv.traces.map((t) => {
-            const stripped = stripTraceForAgent(t.data, classifications, includeNodeColors);
+            const stripped = stripTraceForAgent(t.data, classifications, includeNodeColors, includeLayout);
             const filtered = filterTraceData(stripped, address, token);
-            return { id: t.id, name: t.name, ...filtered };
+            return {
+              id: t.id,
+              name: t.name,
+              ...(includeLayout && { visible: t.visible, collapsed: t.collapsed, color: t.color }),
+              ...filtered,
+            };
           });
           const result = { id: inv.id, name: inv.name, notes: inv.notes, traces };
           return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };

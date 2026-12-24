@@ -219,6 +219,89 @@ async function callTool(
 // ---------------------------------------------------------------------------
 
 describe('WriteToolsService', () => {
+  describe('trace layers and wallets', () => {
+    const investigationId = '77777777-7777-4777-8777-777777777777';
+    const layer = { id: TRACE_ID, investigationId, name: 'Overview', visible: false, color: '#00abcd', collapsed: false };
+    const wallet = { chain: 'ethereum', address: '0x' + 'ab'.repeat(20), label: 'Known', notes: 'Private',
+      size: 120, color: '#ab00cd', position: { x: 22, y: -10 } };
+
+    it('advertises the workflow in tools/list and validates layer and wallet options', async () => {
+      const { server } = buildService();
+      const handler = (server.server as any)._requestHandlers.get('tools/list');
+      const res = await handler({ method: 'tools/list', params: {} }, {});
+      const fields = Object.fromEntries(res.tools.map((t: any) => [t.name, Object.keys(t.inputSchema.properties)]));
+      expect(fields.create_investigation).toContain('initialTraceName');
+      expect(fields.create_trace).toEqual(expect.arrayContaining(['investigationId', 'name', 'visible', 'collapsed', 'color']));
+      expect(fields.update_trace).toEqual(expect.arrayContaining(['traceId', 'name', 'visible', 'collapsed', 'color']));
+      expect(fields.add_trace_wallet).toEqual(expect.arrayContaining(['traceId', ...Object.keys(wallet)]));
+      expect(fields.create_trace_bundle).toEqual(expect.arrayContaining(['traceId', 'edgeIds', 'label', 'color']));
+      const tools = (server as any)._registeredTools;
+      expect(tools.create_trace.inputSchema.safeParse({ investigationId, name: '  ' }).success).toBe(false);
+      expect(tools.update_trace.inputSchema.safeParse({ traceId: TRACE_ID, visible: 'true' }).success).toBe(false);
+      const valid = (extra: object) => tools.add_trace_wallet.inputSchema.safeParse({
+        traceId: TRACE_ID, ...wallet, ...extra,
+      }).success;
+      expect(valid({})).toBe(true);
+      for (const invalid of [{ address: ' ' }, { chain: 'fiat' }, { color: 'blue' }, { size: 121 },
+        { position: { x: 1 } }, { position: { x: Infinity, y: 1 } }]) expect(valid(invalid)).toBe(false);
+    });
+
+    it('names the initial trace and creates an empty sibling without accepting graph payloads', async () => {
+      const create = jest.fn().mockResolvedValue({ ...layer, data: { nodes: ['private'] } });
+      const { server, investigations, audit } = buildService({ traces: { create } });
+      await callTool(server, 'create_investigation', { caseId: CASE_ID, name: 'Case', initialTraceName: 'Overview' });
+      expect(investigations.create).toHaveBeenCalledWith(CASE_ID, { name: 'Case', initialTraceName: 'Overview' });
+      const result = await callTool(server, 'create_trace', {
+        investigationId, name: 'Overview', visible: false, data: { nodes: ['bad'] },
+      });
+      expect(create).toHaveBeenCalledWith(investigationId, expect.objectContaining({
+        name: 'Overview', visible: false, data: { nodes: [], edges: [] },
+      }), AUTH.principal);
+      expect(JSON.parse(result.content[0].text)).toMatchObject({ traceId: TRACE_ID, visible: false });
+      expect(result.content[0].text).not.toContain('private');
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'create_trace', status: 'ok', targetRef: 'investigation:' + investigationId, detail: { traceId: TRACE_ID },
+      }));
+    });
+
+    it('only forwards named metadata fields, rejects empty edits and audits the changed fields', async () => {
+      const update = jest.fn().mockResolvedValue(layer);
+      const { server, audit } = buildService({ traces: { update } });
+      const empty = await callTool(server, 'update_trace', { traceId: TRACE_ID, data: { nodes: [] } });
+      expect(empty.isError).toBe(true);
+      expect(update).not.toHaveBeenCalled();
+      await callTool(server, 'update_trace', { traceId: TRACE_ID, data: {}, visible: false, name: 'Overview' });
+      expect(update).toHaveBeenCalledWith(TRACE_ID, { name: 'Overview', visible: false }, AUTH.principal);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'update_trace', status: 'ok', detail: { fields: ['name', 'visible'] },
+      }));
+    });
+
+    it('passes the MCP principal to addWallet and only audits the ID and outcome', async () => {
+      const detail = { nodeId: 'n1', created: true };
+      const addWallet = jest.fn().mockResolvedValue(detail);
+      const { server, audit } = buildService({ traces: { addWallet } });
+      const result = await callTool(server, 'add_trace_wallet', { traceId: TRACE_ID, ...wallet });
+      expect(JSON.parse(result.content[0].text)).toEqual({ traceId: TRACE_ID, ...detail });
+      expect(addWallet).toHaveBeenCalledWith(TRACE_ID, wallet, AUTH.principal);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'add_trace_wallet', status: 'ok', targetRef: 'trace:' + TRACE_ID, detail,
+      }));
+    });
+
+    it.each([
+      ['create_trace', 'create', { investigationId, name: 'Overview' }],
+      ['update_trace', 'update', { traceId: TRACE_ID, visible: true }],
+      ['add_trace_wallet', 'addWallet', { traceId: TRACE_ID, ...wallet }],
+    ] as const)('records denied %s with the acting session', async (action, method, args) => {
+      const { server, audit } = buildService({ traces: { [method]: jest.fn().mockRejectedValue(new ForbiddenException('Denied')) } });
+      expect((await callTool(server, action, args)).isError).toBe(true);
+      expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({
+        action, status: 'error', sessionId: SESSION_ID, organizationId: ORG_ID, userId: USER_ID, detail: { message: 'Denied' },
+      }));
+    });
+  });
+
   describe('update_trace_nodes', () => {
     const updates = [{ nodeId: 'n1', label: 'Example', color: '#aBc123' }, { nodeId: 'n2', notes: 'private note' }];
 
@@ -228,7 +311,7 @@ describe('WriteToolsService', () => {
       const res = await handler({ method: 'tools/list', params: {} }, {});
       const tool = res.tools.find((t: any) => t.name === 'update_trace_nodes');
       expect(Object.keys(tool.inputSchema.properties.updates.items.properties).sort())
-        .toEqual(['color', 'label', 'nodeId', 'notes']);
+        .toEqual(['color', 'label', 'nodeId', 'notes', 'position', 'size']);
       const schema = (server as any)._registeredTools.update_trace_nodes.inputSchema;
       const valid = (items: unknown[]) => schema.safeParse({ traceId: TRACE_ID, updates: items }).success;
       expect(valid(updates)).toBe(true);

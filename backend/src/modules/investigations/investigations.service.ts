@@ -43,6 +43,7 @@ export class InvestigationsService {
     const inv = await this.repo.findOne({
       where: { id },
       relations: ['traces'],
+      order: { traces: { createdAt: 'ASC', id: 'ASC' } },
     });
     if (!inv) throw new NotFoundException(`Investigation ${id} not found`);
     await this.caseAccess.assertRole(principal, inv.caseId, minRole);

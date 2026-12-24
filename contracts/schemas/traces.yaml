@@ -46,6 +46,10 @@ CreateTraceRequest:
 UpdateTraceRequest:
   type: object
   properties:
+    expectedUpdatedAt:
+      type: string
+      format: date-time
+      description: Trace updatedAt returned by the last load or save. Required for user requests replacing data.
     name:
       type: string
     color:

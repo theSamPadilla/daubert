@@ -1956,6 +1956,11 @@ export interface components {
             };
         };
         UpdateTraceRequest: {
+            /**
+             * Format: date-time
+             * @description Trace updatedAt returned by the last load or save. Required for user requests replacing data.
+             */
+            expectedUpdatedAt?: string;
             name?: string;
             color?: string;
             visible?: boolean;
@@ -3893,6 +3898,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Missing or stale trace version. Reload before submitting another edit. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

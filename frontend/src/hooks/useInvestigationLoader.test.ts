@@ -7,7 +7,7 @@ jest.mock('@/lib/api-client', () => ({
   apiClient: {
     getInvestigation: jest.fn(),
     listScriptRuns: jest.fn().mockResolvedValue([]),
-    updateTrace: jest.fn().mockResolvedValue(undefined),
+    updateTrace: jest.fn().mockResolvedValue({ updatedAt: '2026-05-26T00:00:01.000Z' }),
   },
 }));
 
@@ -144,4 +144,112 @@ it('does NOT re-fire load when onBeforeLoad identity changes (ref pattern)', asy
   // Force five re-renders with fresh callback identities
   for (let i = 0; i < 5; i++) rerender({ cb: () => {} });
   await waitFor(() => expect(apiClient.getInvestigation).toHaveBeenCalledTimes(1));
+});
+
+describe('concurrent trace edits', () => {
+  const version = '2026-05-26T00:00:00.000Z';
+  const next = '2026-05-26T00:00:01.000Z';
+  const a = { id: 'a', name: 'Wallets', updatedAt: version, nodes: [{ id: 'w', label: 'Wallet' }], edges: [] };
+  const b = { id: 'b', name: 'Transfers', updatedAt: version, nodes: [], edges: [] };
+  const initial = { id: 'i', traces: [a, b] };
+  const advance = () => act(async () => { jest.advanceTimersByTime(1100); });
+
+  async function setup() {
+    const setInvestigation = jest.fn();
+    (apiClient.getInvestigation as jest.Mock).mockResolvedValue(initial);
+    const hook = renderHook(({ inv }) => useInvestigationLoader({
+      activeInvestigationId: 'i', investigation: inv, setInvestigation,
+    }), { initialProps: { inv: null as any } });
+    await waitFor(() => expect(setInvestigation).toHaveBeenCalledWith(initial));
+    hook.rerender({ inv: initial });
+    return { ...hook, setInvestigation };
+  }
+
+  it('preserves an external import into an untouched layer when the editor saves another', async () => {
+    const { rerender } = await setup();
+    // The editor still sees empty B after another writer imports nine payments.
+    // The reducer also clones some unchanged layers during a drag.
+    const moved = { ...a, nodes: [{ ...a.nodes[0], position: { x: 10, y: 15 } }] };
+    rerender({ inv: { ...initial, traces: [moved, { ...b, nodes: [], edges: [] }] } });
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+    expect(apiClient.updateTrace).toHaveBeenCalledWith('a', {
+      expectedUpdatedAt: version, data: expect.objectContaining({ nodes: moved.nodes }),
+    });
+
+    // Changing visibility must not write an empty graph, even on B itself.
+    rerender({ inv: { ...initial, traces: [moved, { ...b, visible: false }] } });
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenLastCalledWith('b', { expectedUpdatedAt: version, visible: false });
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(2);
+  });
+
+  it('serializes saves and uses the acknowledged version when undo restores the original object', async () => {
+    const { rerender } = await setup();
+    let finish!: (arg: { updatedAt: string }) => void;
+    (apiClient.updateTrace as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    rerender({ inv: { ...initial, traces: [{ ...a, name: 'Edit' }, b] } });
+    await advance();
+    rerender({ inv: initial });
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+    await act(async () => { finish({ updatedAt: next }); });
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(2);
+    expect(apiClient.updateTrace).toHaveBeenLastCalledWith('a', { name: a.name, expectedUpdatedAt: next });
+  });
+
+  it('retains a conflicting draft until the user explicitly reloads', async () => {
+    const { rerender, result, setInvestigation } = await setup();
+    (apiClient.updateTrace as jest.Mock).mockRejectedValueOnce({ status: 409 });
+    rerender({ inv: { ...initial, traces: [{ ...a, name: 'Local' }, b] } });
+    await advance();
+    expect(result.current.saveError).toMatch(/Wallets|Local/);
+    rerender({ inv: { ...initial, traces: [{ ...a, name: 'Later edit' }, b] } });
+    await advance();
+    await act(async () => { latestGraphUpdatedHandler()(); });
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+    expect(setInvestigation).toHaveBeenCalledTimes(1);
+
+    const fresh = { ...initial, traces: [{ ...a, updatedAt: next, name: 'Remote' }, b] };
+    (apiClient.getInvestigation as jest.Mock).mockResolvedValue(fresh);
+    await act(async () => { result.current.discardAndReload(); });
+    expect(setInvestigation).toHaveBeenLastCalledWith(fresh);
+    expect(result.current.saveError).toBeNull();
+    rerender({ inv: fresh });
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a delayed refresh that started before an acknowledged edit', async () => {
+    const { rerender, setInvestigation } = await setup();
+    let finish!: (arg: typeof initial) => void;
+    (apiClient.getInvestigation as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await act(async () => { latestGraphUpdatedHandler()(); });
+    rerender({ inv: { ...initial, traces: [{ ...a, name: 'Just saved' }, b] } });
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(initial); });
+    expect(setInvestigation).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers agent refreshes until the current draft has saved', async () => {
+    const { rerender, setInvestigation } = await setup();
+    const changed = { ...a, name: 'Local' };
+    rerender({ inv: { ...initial, traces: [changed, b] } });
+    const synced = { ...initial, traces: [{ ...changed, updatedAt: next }, { ...b, name: 'Remote' }] };
+    (apiClient.getInvestigation as jest.Mock).mockResolvedValueOnce(synced);
+    await act(async () => { latestGraphUpdatedHandler()(); });
+    expect(apiClient.getInvestigation).toHaveBeenCalledTimes(1);
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+    expect(setInvestigation).toHaveBeenLastCalledWith(synced);
+  });
+
+  it('sends the version from trace creation for a newly extracted layer', async () => {
+    const { rerender } = await setup();
+    rerender({ inv: { ...initial, traces: [a, b, { ...a, id: 'c', updatedAt: next }] } });
+    await advance();
+    expect(apiClient.updateTrace).toHaveBeenCalledWith('c', expect.objectContaining({ expectedUpdatedAt: next }));
+    expect(apiClient.updateTrace).toHaveBeenCalledTimes(1);
+  });
 });

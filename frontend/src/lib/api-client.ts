@@ -406,7 +406,7 @@ export const apiClient = {
   getTrace: (id: string) => request<Trace>(`/traces/${id}`),
   createTrace: (investigationId: string, body: { name: string; color?: string; visible?: boolean; collapsed?: boolean; data?: Record<string, unknown> }) =>
     request<Trace>(`/investigations/${investigationId}/traces`, { method: 'POST', body: JSON.stringify(body) }),
-  updateTrace: (id: string, body: Partial<{ name: string; color: string | null; visible: boolean; collapsed: boolean; data: Record<string, unknown> }>) =>
+  updateTrace: (id: string, body: Partial<{ expectedUpdatedAt: string; name: string; color: string | null; visible: boolean; collapsed: boolean; data: Record<string, unknown> }>) =>
     request<Trace>(`/traces/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTrace: (id: string) => request<void>(`/traces/${id}`, { method: 'DELETE' }),
   searchBetween: (

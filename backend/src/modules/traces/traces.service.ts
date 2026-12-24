@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type QueryDeepPartialEntity, Raw, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { TraceEntity } from '../../database/entities/trace.entity';
 import { InvestigationEntity } from '../../database/entities/investigation.entity';
@@ -111,8 +111,42 @@ export class TracesService {
     return this.repo.save(entity);
   }
 
+  /**
+   * Every trace editor, including MCP imports, reads and rewrites the same
+   * JSONB document. Check the version again in the UPDATE so a concurrent
+   * commit between findOne and this write cannot be overwritten. Postgres
+   * stores microseconds, while JS Date and the API retain milliseconds.
+   */
+  private async saveChanges(trace: TraceEntity) {
+    const { id, updatedAt, name, color, visible, collapsed, data } = trace;
+    const next = new Date(Math.max(Date.now(), updatedAt.getTime() + 1));
+    const result = await this.repo.update(
+      {
+        id,
+        updatedAt: Raw(
+          column => `date_trunc('milliseconds', ${column}) = CAST(:loadedAt AS timestamp)`,
+          { loadedAt: updatedAt },
+        ),
+      },
+      { name, color, visible, collapsed, data: data as QueryDeepPartialEntity<TraceEntity>['data'], updatedAt: next },
+    );
+    if (result.affected !== 1) {
+      throw new ConflictException('This trace changed while saving. Reload the latest version before editing.');
+    }
+    trace.updatedAt = next;
+    return trace;
+  }
+
   async update(id: string, dto: UpdateTraceDto, principal: AccessPrincipal) {
     const trace = await this.findOne(id, principal, 'editor');
+    // Old tabs send blind full-layer snapshots. A fresh server read cannot
+    // supply the missing version of the document the user actually edited.
+    if (dto.data !== undefined && principal.kind === 'user' && !dto.expectedUpdatedAt) {
+      throw new ConflictException('Reload this tab before saving the trace.');
+    }
+    if (dto.expectedUpdatedAt !== undefined && Date.parse(dto.expectedUpdatedAt) !== trace.updatedAt.getTime()) {
+      throw new ConflictException('This trace has changed. Reload the latest version before editing.');
+    }
     if (dto.name !== undefined) trace.name = dto.name;
     if (dto.color !== undefined) trace.color = dto.color;
     if (dto.visible !== undefined) trace.visible = dto.visible;
@@ -128,7 +162,7 @@ export class TracesService {
       }
       trace.data = data;
     }
-    return this.repo.save(trace);
+    return this.saveChanges(trace);
   }
 
   async remove(id: string, principal: AccessPrincipal) {
@@ -144,7 +178,7 @@ export class TracesService {
     if (idx === -1) throw new NotFoundException(`Node ${nodeId} not found in trace ${traceId}`);
     nodes[idx] = { ...nodes[idx], ...dto };
     trace.data = { ...data, nodes };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return nodes[idx];
   }
 
@@ -191,7 +225,7 @@ export class TracesService {
       ...(color !== undefined && { color }),
     };
     trace.data = { ...trace.data, nodes: [...nodes, node] };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return { nodeId: node.id, created: true };
   }
 
@@ -224,7 +258,7 @@ export class TracesService {
       };
     });
     trace.data = { ...trace.data, nodes: updated };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return { nodeIds, count: nodeIds.length };
   }
 
@@ -241,7 +275,7 @@ export class TracesService {
     }
     edges[idx] = updated;
     trace.data = { ...data, edges };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return edges[idx];
   }
 
@@ -256,7 +290,7 @@ export class TracesService {
       nodes: nodes.filter((n) => n.id !== nodeId),
       edges: edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
     };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
   }
 
   async deleteEdge(traceId: string, edgeId: string, principal: AccessPrincipal) {
@@ -274,7 +308,7 @@ export class TracesService {
       edges: edges.filter((e) => e.id !== edgeId),
       edgeBundles,
     };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
   }
 
   async createGroup(traceId: string, dto: CreateGroupDto, principal: AccessPrincipal) {
@@ -361,7 +395,7 @@ export class TracesService {
     );
 
     trace.data = { ...data, nodes: updatedNodes, groups: [...groups, group] };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return { ...group, nodeIds: [...allMemberIds] };
   }
 
@@ -373,7 +407,7 @@ export class TracesService {
     if (idx === -1) throw new NotFoundException(`Group ${groupId} not found in trace ${traceId}`);
     groups[idx] = { ...groups[idx], ...dto };
     trace.data = { ...data, groups };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return groups[idx];
   }
 
@@ -389,7 +423,7 @@ export class TracesService {
     );
 
     trace.data = { ...data, nodes: updatedNodes, groups: groups.filter((g) => g.id !== groupId) };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
   }
 
   async listEdgeBundles(traceId: string, principal: AccessPrincipal) {
@@ -446,7 +480,7 @@ export class TracesService {
     };
 
     trace.data = { ...data, edgeBundles: [...(data.edgeBundles || []), bundle] };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return bundle;
   }
 
@@ -484,7 +518,7 @@ export class TracesService {
 
     bundles[idx] = { ...bundles[idx], ...dto };
     trace.data = { ...data, edgeBundles: bundles };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
     return bundles[idx];
   }
 
@@ -494,7 +528,7 @@ export class TracesService {
     const bundles: any[] = data.edgeBundles || [];
     if (!bundles.some((b) => b.id === bundleId)) throw new NotFoundException(`Edge bundle ${bundleId} not found in trace ${traceId}`);
     trace.data = { ...data, edgeBundles: bundles.filter((b) => b.id !== bundleId) };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
   }
 
   /**
@@ -965,7 +999,7 @@ export class TracesService {
     }
 
     trace.data = { ...data, nodes: existingNodes, edges: existingEdges };
-    await this.repo.save(trace);
+    await this.saveChanges(trace);
 
     return { added: { nodes: addedNodes, edges: addedEdges } };
   }

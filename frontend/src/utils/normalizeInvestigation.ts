@@ -19,6 +19,7 @@ export function normalizeInvestigation(inv: ApiInvestigation): Investigation {
     createdAt: inv.createdAt,
     traces: (inv.traces || []).map((t) => ({
       id: t.id,
+      updatedAt: t.updatedAt,
       name: t.name,
       criteria: (t.data as any)?.criteria || { type: 'custom' as const },
       visible: t.visible,

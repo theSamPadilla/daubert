@@ -1,6 +1,10 @@
-import { IsString, IsOptional, IsBoolean, IsObject } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsObject, IsISO8601 } from 'class-validator';
 
 export class UpdateTraceDto {
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
+
   @IsOptional()
   @IsString()
   name?: string;

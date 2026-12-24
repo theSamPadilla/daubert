@@ -72,6 +72,7 @@ describe('normalizeInvestigation', () => {
 
     const result = normalizeInvestigation(inv);
 
+    expect(result.traces[0].updatedAt).toBe(inv.traces![0].updatedAt);
     expect(result.traces[0].nodes[0].tokenStandard).toBe('erc20');
   });
 

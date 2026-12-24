@@ -95,6 +95,12 @@
           application/json:
             schema:
               $ref: '../schemas/common.yaml#/ErrorResponse'
+      '409':
+        description: Missing or stale trace version. Reload before submitting another edit.
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ErrorResponse'
   delete:
     summary: Delete a trace
     operationId: deleteTrace

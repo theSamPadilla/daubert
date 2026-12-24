@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'rea
 import Image from 'next/image';
 import { useInvestigationUrlSync } from '@/hooks/useInvestigationUrlSync';
 import { useInvestigationLoader } from '@/hooks/useInvestigationLoader';
+import { saveInvestigation } from '@/utils/fileOperations';
 import { useSelectedItem } from '@/hooks/useSelectedItem';
 import { GraphCanvas, type GraphCanvasHandle } from '@/components/Graph/GraphCanvas';
 import { useCaseContext } from '@/contexts/CaseContext';
@@ -129,7 +130,7 @@ function InvestigationsWorkspace() {
     setDraftRequested(record.draftRequested ?? false);
   }, [caseId, activeInvestigationId]);
 
-  const { loading, scriptRuns, reloadCurrent, refreshScriptRuns } = useInvestigationLoader({
+  const { loading, scriptRuns, reloadCurrent, refreshScriptRuns, saveError, discardAndReload } = useInvestigationLoader({
     activeInvestigationId,
     investigation,
     setInvestigation,
@@ -288,6 +289,13 @@ function InvestigationsWorkspace() {
             }
             rightContent={<UserMenu />}
           />
+          {saveError && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 bg-amber-100 text-amber-950 px-4 py-2 text-sm">
+              <span className="flex-1">{saveError}</span>
+              <button className="underline" onClick={() => saveInvestigation(investigation)}>Download local copy</button>
+              <button className="underline" onClick={discardAndReload}>Discard local edits and reload</button>
+            </div>
+          )}
           <div className="flex-1 bg-canvas relative overflow-hidden">
             <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none select-none">
               <Image

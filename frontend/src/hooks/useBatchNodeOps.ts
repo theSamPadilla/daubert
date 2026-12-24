@@ -84,7 +84,7 @@ export function useBatchNodeOps({
     try {
       const created = await apiClient.createTrace(activeInvestigationId, { name, color });
       const newTrace: Trace = {
-        id: created.id,
+        id: created.id, updatedAt: created.updatedAt,
         name: created.name,
         criteria: { type: 'wallet-group' },
         visible: true,

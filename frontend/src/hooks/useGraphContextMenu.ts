@@ -54,7 +54,7 @@ export function useGraphContextMenu(args: UseGraphContextMenuArgs) {
     try {
       const created = await apiClient.createTrace(activeInvestigationId, { name, color });
       const trace: Trace = {
-        id: created.id, name: created.name, criteria: { type: 'custom' },
+        id: created.id, updatedAt: created.updatedAt, name: created.name, criteria: { type: 'custom' },
         visible: true, collapsed: false, color, nodes: [], edges: [], position: { x: 0, y: 0 },
       };
       addTrace(trace);

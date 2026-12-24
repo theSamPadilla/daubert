@@ -81,6 +81,8 @@ export interface Investigation {
 
 export interface Trace {
   id: string;
+  /** Server version at load or creation. Save acknowledgements stay outside undo history. */
+  updatedAt?: string;
   name: string;
   criteria: {
     type: 'time' | 'wallet-group' | 'custom';

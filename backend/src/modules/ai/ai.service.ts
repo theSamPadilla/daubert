@@ -1402,7 +1402,7 @@ export class AiService {
           if (input.color !== undefined) newLabel.color = input.color;
           if (input.fontSize !== undefined) newLabel.fontSize = input.fontSize;
           labels.push(newLabel);
-          await this.tracesService.update(input.traceId, { data: { ...(trace.data as any), labels } }, principal);
+          await this.tracesService.update(input.traceId, { expectedUpdatedAt: trace.updatedAt?.toISOString(), data: { ...(trace.data as any), labels } }, principal);
           return { id };
         } catch (e) { return { error: (e as Error).message }; }
       }
@@ -1424,7 +1424,7 @@ export class AiService {
           if (input.color !== undefined) patch.color = input.color;
           if (input.fontSize !== undefined) patch.fontSize = input.fontSize;
           labels[idx] = { ...labels[idx], ...patch };
-          await this.tracesService.update(input.traceId, { data: { ...(trace.data as any), labels } }, principal);
+          await this.tracesService.update(input.traceId, { expectedUpdatedAt: trace.updatedAt?.toISOString(), data: { ...(trace.data as any), labels } }, principal);
           return { ok: true };
         } catch (e) { return { error: (e as Error).message }; }
       }
@@ -1438,7 +1438,7 @@ export class AiService {
           const labels = Array.isArray((trace.data as any)?.labels) ? (trace.data as any).labels : [];
           const next = labels.filter((l: any) => l.id !== input.labelId);
           if (next.length === labels.length) return { error: `Label ${input.labelId} not found on trace ${input.traceId}` };
-          await this.tracesService.update(input.traceId, { data: { ...(trace.data as any), labels: next } }, principal);
+          await this.tracesService.update(input.traceId, { expectedUpdatedAt: trace.updatedAt?.toISOString(), data: { ...(trace.data as any), labels: next } }, principal);
           return { ok: true };
         } catch (e) { return { error: (e as Error).message }; }
       }
@@ -1478,7 +1478,7 @@ export class AiService {
               return { error: `Unsupported anchor type: ${(current.anchor as any).type}` };
           }
           labels[idx] = { ...current, anchor: nextAnchor };
-          await this.tracesService.update(input.traceId, { data: { ...(trace.data as any), labels } }, principal);
+          await this.tracesService.update(input.traceId, { expectedUpdatedAt: trace.updatedAt?.toISOString(), data: { ...(trace.data as any), labels } }, principal);
           return { ok: true };
         } catch (e) { return { error: (e as Error).message }; }
       }
@@ -1493,7 +1493,7 @@ export class AiService {
           const idx = labels.findIndex((l: any) => l.id === input.labelId);
           if (idx < 0) return { error: `Label ${input.labelId} not found on trace ${input.traceId}` };
           labels[idx] = { ...labels[idx], anchor: input.anchor };
-          await this.tracesService.update(input.traceId, { data: { ...(trace.data as any), labels } }, principal);
+          await this.tracesService.update(input.traceId, { expectedUpdatedAt: trace.updatedAt?.toISOString(), data: { ...(trace.data as any), labels } }, principal);
           return { ok: true };
         } catch (e) { return { error: (e as Error).message }; }
       }

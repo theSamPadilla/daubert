@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, ForbiddenException, BadRequestException, ConflictException } from '@nestjs/common';
 import { TracesService } from './traces.service';
 import { TraceEntity } from '../../database/entities/trace.entity';
 import { InvestigationEntity } from '../../database/entities/investigation.entity';
@@ -16,7 +16,8 @@ const mockTraceRepo = {
   find: jest.fn(),
   findOneBy: jest.fn(),
   create: jest.fn(),
-  save: jest.fn(),
+  save: jest.fn().mockImplementation((e) => Promise.resolve(e)),
+  update: jest.fn().mockResolvedValue({ affected: 1 }),
   remove: jest.fn(),
 };
 
@@ -48,6 +49,7 @@ const baseTrace = {
   visible: true,
   collapsed: false,
   investigationId: INV_ID,
+  updatedAt: new Date('2025-01-01T00:00:00.000Z'),
   data: {},
 } as unknown as TraceEntity;
 
@@ -55,6 +57,7 @@ const traceWithData = {
   id: 'trace-1',
   name: 'Main Trace',
   investigationId: INV_ID,
+  updatedAt: new Date('2025-01-01T00:00:00.000Z'),
   data: {
     nodes: [
       { id: 'n1', address: '0xaaa', label: 'Node 1' },
@@ -101,7 +104,6 @@ describe('TracesService', () => {
     beforeEach(() => {
       mockTraceRepo.findOneBy.mockResolvedValue(structuredClone(traceWithData));
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
       mockTraceRepo.remove.mockResolvedValue(undefined);
       mockTraceRepo.find.mockResolvedValue([structuredClone(traceWithData)]);
       mockTraceRepo.create.mockImplementation((args) => ({ ...args }));
@@ -265,18 +267,67 @@ describe('TracesService', () => {
   });
 
   describe('update', () => {
+    it('rejects an old tab replacing the graph without its version, or with a stale version', async () => {
+      const trace = structuredClone(traceWithData);
+      mockTraceRepo.findOneBy.mockResolvedValue(trace);
+      mockInvRepo.findOneBy.mockResolvedValue(investigation);
+      for (const expectedUpdatedAt of [undefined, '2024-01-01T00:00:00.000Z']) {
+        await expect(service.update(trace.id, { data: { nodes: [] }, expectedUpdatedAt }, PRINCIPAL))
+          .rejects.toThrow(ConflictException);
+      }
+      expect(mockTraceRepo.update).not.toHaveBeenCalled();
+      expect(trace.data).toEqual(traceWithData.data);
+    });
+
+    it('guards the final write and advances the version even in the same millisecond', async () => {
+      const trace = structuredClone(baseTrace);
+      const before = new Date('2100-01-01T00:00:00.000Z');
+      trace.updatedAt = before;
+      mockTraceRepo.findOneBy.mockResolvedValue(trace);
+      mockInvRepo.findOneBy.mockResolvedValue(investigation);
+      const saved = await service.update(trace.id, { data: { nodes: [] }, expectedUpdatedAt: before.toISOString() }, PRINCIPAL);
+      expect(saved.updatedAt.getTime()).toBe(before.getTime() + 1);
+      expect(mockTraceRepo.update).toHaveBeenCalledWith(
+        { id: trace.id, updatedAt: expect.objectContaining({ objectLiteralParameters: { loadedAt: before } }) },
+        expect.objectContaining({ updatedAt: saved.updatedAt, data: { nodes: [] } }),
+      );
+    });
+
+    it('returns a conflict if another writer wins after the version check', async () => {
+      const trace = structuredClone(baseTrace);
+      mockTraceRepo.findOneBy.mockResolvedValue(trace);
+      mockInvRepo.findOneBy.mockResolvedValue(investigation);
+      mockTraceRepo.update.mockResolvedValueOnce({ affected: 0 });
+      await expect(service.update(trace.id, { data: {}, expectedUpdatedAt: trace.updatedAt.toISOString() }, PRINCIPAL))
+        .rejects.toThrow(ConflictException);
+      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('also protects an MCP import racing a graph edit', async () => {
+      const trace = structuredClone(traceWithData);
+      mockTraceRepo.findOneBy.mockResolvedValue(trace);
+      mockTraceRepo.find.mockResolvedValue([trace]);
+      mockInvRepo.findOneBy.mockResolvedValue(investigation);
+      mockTraceRepo.update.mockResolvedValueOnce({ affected: 0 });
+      await expect(service.importTransactions(trace.id, { transactions: [{
+        chain: 'ethereum', from: '0xaaa', to: '0xbbb', amount: '1', token: 'ETH', txHash: '0xabc',
+        timestamp: '2025-01-01T00:00:00.000Z',
+      }] }, { kind: 'mcp', userId: USER_ID, organizationId: 'org', sessionId: 'session' }))
+        .rejects.toThrow(ConflictException);
+      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+    });
+
     it('updates only specified fields', async () => {
       const existing = { ...baseTrace, name: 'Old Name', visible: true };
       mockTraceRepo.findOneBy.mockResolvedValue(existing);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       const result = await service.update('trace-1', { name: 'New Name' }, PRINCIPAL);
 
       expect(result.name).toBe('New Name');
       // visible was not in the dto, so it should remain unchanged
       expect(result.visible).toBe(true);
-      expect(mockTraceRepo.save).toHaveBeenCalled();
+      expect(mockTraceRepo.update).toHaveBeenCalled();
     });
   });
 
@@ -305,7 +356,6 @@ describe('TracesService', () => {
       const trace = structuredClone(traceWithData);
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       const result = await service.updateNode('trace-1', 'n1', {
         label: 'Updated Node 1',
@@ -319,7 +369,7 @@ describe('TracesService', () => {
       expect(result.address).toBe('0xaaa');
 
       // Verify saved data has the updated node
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
       expect(savedData.nodes.find((n: any) => n.id === 'n1').label).toBe('Updated Node 1');
       // Other nodes untouched
       expect(savedData.nodes.find((n: any) => n.id === 'n2').label).toBe('Node 2');
@@ -347,7 +397,6 @@ describe('TracesService', () => {
       trace = structuredClone(traceWithData);
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation(e => Promise.resolve(e));
     });
 
     it('adds a standalone wallet without modifying unrelated graph data and is safe to retry', async () => {
@@ -362,7 +411,7 @@ describe('TracesService', () => {
       ] });
       const again = await service.addWallet(trace.id, { ...wallet, address, label: 'Do not overwrite' }, agent);
       expect(again).toEqual({ nodeId: result.nodeId, created: false });
-      expect(mockTraceRepo.save).toHaveBeenCalledTimes(1);
+      expect(mockTraceRepo.update).toHaveBeenCalledTimes(1);
       expect((trace.data.nodes as any[])[3].label).toBe(wallet.label);
       await expect(service.addWallet(trace.id, { ...wallet, chain: 'base' }, agent)).rejects.toThrow(BadRequestException);
     });
@@ -378,7 +427,7 @@ describe('TracesService', () => {
       mockCaseAccess.assertRole.mockRejectedValueOnce(new ForbiddenException());
       await expect(service.addWallet(trace.id, invalid, agent)).rejects.toThrow(ForbiddenException);
       await expect(service.addWallet(trace.id, invalid, agent)).rejects.toThrow(BadRequestException);
-      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(mockTraceRepo.update).not.toHaveBeenCalled();
       expect(trace).toEqual(traceWithData);
     });
   });
@@ -391,7 +440,6 @@ describe('TracesService', () => {
       trace = structuredClone(traceWithData);
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
     });
 
     it('changes only requested node fields in one editor-authorized save', async () => {
@@ -411,15 +459,17 @@ describe('TracesService', () => {
       ], agent);
 
       expect(mockCaseAccess.assertRole).toHaveBeenCalledWith(agent, CASE_ID, 'editor');
-      expect(mockTraceRepo.save).toHaveBeenCalledTimes(1);
-      expect(mockTraceRepo.save).toHaveBeenCalledWith(expected);
+      expect(mockTraceRepo.update).toHaveBeenCalledTimes(1);
+      expect(mockTraceRepo.update).toHaveBeenCalledWith(
+        expect.objectContaining({ id: expected.id }), expect.objectContaining({ data: expected.data }),
+      );
     });
 
     it('can clear notes while preserving the label and color', async () => {
       const nodes = trace.data.nodes as Record<string, unknown>[];
       Object.assign(nodes[0], { notes: 'Old note', color: '#10b981' });
       await service.updateNodes(trace.id, [{ nodeId: 'n1', notes: '' }], agent);
-      expect(mockTraceRepo.save.mock.calls[0][0].data.nodes[0]).toEqual({
+      expect(mockTraceRepo.update.mock.calls[0][1].data.nodes[0]).toEqual({
         id: 'n1', label: 'Node 1', address: '0xaaa', notes: '', color: '#10b981',
       });
     });
@@ -427,7 +477,7 @@ describe('TracesService', () => {
     it('leaves the whole trace unchanged when any ID is outside it', async () => {
       await expect(service.updateNodes(trace.id, [{ nodeId: 'n1', color: '#10b981' }, { nodeId: 'missing', label: 'Other' }], agent))
         .rejects.toThrow(NotFoundException);
-      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(mockTraceRepo.update).not.toHaveBeenCalled();
       expect(trace).toEqual(traceWithData);
     });
 
@@ -435,7 +485,7 @@ describe('TracesService', () => {
       mockCaseAccess.assertRole.mockRejectedValueOnce(new ForbiddenException());
       await expect(service.updateNodes(trace.id, [{ nodeId: 'missing', notes: 'Updated' }], agent))
         .rejects.toThrow(ForbiddenException);
-      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(mockTraceRepo.update).not.toHaveBeenCalled();
       expect(trace).toEqual(traceWithData);
     });
   });
@@ -445,7 +495,6 @@ describe('TracesService', () => {
       const trace = structuredClone(traceWithData);
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       const result = await service.updateEdge('trace-1', 'e1', {
         label: 'Transfer',
@@ -458,7 +507,7 @@ describe('TracesService', () => {
       expect(result.id).toBe('e1');
       expect(result.txHash).toBe('0x111');
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
       expect(savedData.edges.find((e: any) => e.id === 'e1').label).toBe('Transfer');
     });
 
@@ -468,7 +517,6 @@ describe('TracesService', () => {
       (trace.data as any).edges[0].token = { symbol: 'ETH', decimals: 18 };
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       const result = await service.updateEdge('trace-1', 'e1', {
         token: { address: '0xtoken' },
@@ -499,11 +547,10 @@ describe('TracesService', () => {
       const trace = structuredClone(traceWithData);
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       await service.deleteNode('trace-1', 'n2', PRINCIPAL);
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
 
       // n2 removed, n1 and n3 remain
       expect(savedData.nodes.map((n: any) => n.id)).toEqual(['n1', 'n3']);
@@ -518,11 +565,10 @@ describe('TracesService', () => {
       (trace.data as any).edges.push({ id: 'e3', from: 'n2', to: 'n3', txHash: '0x333' });
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       await service.deleteNode('trace-1', 'n1', PRINCIPAL);
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
       // e1 (n1->n2) removed, e2 and e3 remain
       expect(savedData.edges.map((e: any) => e.id)).toEqual(['e2', 'e3']);
     });
@@ -543,11 +589,10 @@ describe('TracesService', () => {
       const trace = structuredClone(traceWithData);
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       await service.deleteEdge('trace-1', 'e1', PRINCIPAL);
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
 
       // e1 removed, e2 remains
       expect(savedData.edges.map((e: any) => e.id)).toEqual(['e2']);
@@ -566,11 +611,10 @@ describe('TracesService', () => {
       (trace.data as any).edgeBundles[0].edgeIds = ['e1'];
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       await service.deleteEdge('trace-1', 'e1', PRINCIPAL);
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
 
       // b1 becomes empty and is removed, b2 stays
       expect(savedData.edgeBundles).toEqual([
@@ -597,6 +641,7 @@ describe('TracesService', () => {
         id: 'trace-1',
         name: 'Main Trace',
         investigationId: INV_ID,
+        updatedAt: new Date('2025-01-01T00:00:00.000Z'),
         data: {
           nodes: [
             { id: 'n1', address: '0xaaa', chain: 'ethereum', label: 'A' },
@@ -614,7 +659,6 @@ describe('TracesService', () => {
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       // Sibling-trace lookup for cross-trace address resolution — self is excluded inside the service.
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       const result = await service.importTransactions(
         'trace-1',
@@ -642,7 +686,6 @@ describe('TracesService', () => {
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       const result = await service.importTransactions(
         'trace-1',
@@ -663,7 +706,7 @@ describe('TracesService', () => {
       );
 
       expect(result.added).toEqual({ nodes: 1, edges: 1 });
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
       expect(savedData.nodes).toHaveLength(3);
       expect(savedData.edges).toHaveLength(2);
     });
@@ -673,7 +716,6 @@ describe('TracesService', () => {
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       await service.importTransactions(
         'trace-1',
@@ -694,7 +736,7 @@ describe('TracesService', () => {
         PRINCIPAL,
       );
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
       const edge = savedData.edges.find((e: any) => e.txHash === '0xtx2');
       expect(edge.token).toEqual({ address: '', symbol: 'ETH', decimals: 18 });
       expect(edge.amount).toBe('1500000000000000000');
@@ -705,7 +747,6 @@ describe('TracesService', () => {
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
 
       await service.importTransactions(
         'trace-1',
@@ -726,7 +767,7 @@ describe('TracesService', () => {
         PRINCIPAL,
       );
 
-      const savedData = mockTraceRepo.save.mock.calls[0][0].data;
+      const savedData = mockTraceRepo.update.mock.calls[0][1].data;
       const edge = savedData.edges.find((e: any) => e.txHash === '0xtx2');
       expect(edge.token).toBe('ETH');
       expect(edge.amount).toBe('1.5');
@@ -758,6 +799,7 @@ describe('TracesService', () => {
         id: 'trace-1',
         name: 'Main Trace',
         investigationId: INV_ID,
+        updatedAt: new Date('2025-01-01T00:00:00.000Z'),
         data: { nodes, edges },
       }) as unknown as TraceEntity;
 
@@ -765,10 +807,9 @@ describe('TracesService', () => {
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
     };
 
-    const savedData = () => mockTraceRepo.save.mock.calls[0][0].data;
+    const savedData = () => mockTraceRepo.update.mock.calls[0][1].data;
 
     it('imports a wire as two account nodes and one cents-denominated USD edge', async () => {
       arrange(fiatTrace());
@@ -825,7 +866,7 @@ describe('TracesService', () => {
           PRINCIPAL,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(mockTraceRepo.save).not.toHaveBeenCalled();
+      expect(mockTraceRepo.update).not.toHaveBeenCalled();
     });
 
     it('labels an unlabeled account with its full trimmed identifier', async () => {
@@ -1020,6 +1061,7 @@ describe('TracesService', () => {
         id: 'trace-1',
         name: 'BTC Trace',
         investigationId: INV_ID,
+        updatedAt: new Date('2025-01-01T00:00:00.000Z'),
         data: { nodes: [], edges: [] },
       }) as unknown as TraceEntity;
 
@@ -1062,11 +1104,10 @@ describe('TracesService', () => {
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
     };
 
     const lastSaved = () =>
-      mockTraceRepo.save.mock.calls[mockTraceRepo.save.mock.calls.length - 1][0].data as {
+      mockTraceRepo.update.mock.calls[mockTraceRepo.update.mock.calls.length - 1][1].data as {
         nodes: any[];
         edges: any[];
       };
@@ -1448,6 +1489,7 @@ describe('TracesService', () => {
         id: 'trace-1',
         name: 'Solana Trace',
         investigationId: INV_ID,
+        updatedAt: new Date('2025-01-01T00:00:00.000Z'),
         data: { nodes: [], edges: [] },
       }) as unknown as TraceEntity;
 
@@ -1456,11 +1498,10 @@ describe('TracesService', () => {
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
       mockTraceRepo.find.mockResolvedValue([trace]);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
     };
 
     const lastSaved = () =>
-      mockTraceRepo.save.mock.calls[mockTraceRepo.save.mock.calls.length - 1][0].data as {
+      mockTraceRepo.update.mock.calls[mockTraceRepo.update.mock.calls.length - 1][1].data as {
         nodes: any[];
         edges: any[];
       };
@@ -1873,33 +1914,32 @@ describe('TracesService', () => {
       const trace = { ...baseTrace, data: {} };
       mockTraceRepo.findOneBy.mockResolvedValue(trace);
       mockInvRepo.findOneBy.mockResolvedValue(investigation);
-      mockTraceRepo.save.mockImplementation((e) => Promise.resolve(e));
       return trace;
     }
 
     it('accepts a trace update with valid labels', async () => {
       const trace = await seedTrace();
       await expect(
-        service.update(trace.id, { data: { ...trace.data, labels: [{ id: 'l1', text: 'x', anchor: { type: 'free', x: 0, y: 0 } }] } }, PRINCIPAL),
+        service.update(trace.id, { expectedUpdatedAt: trace.updatedAt.toISOString(), data: { ...trace.data, labels: [{ id: 'l1', text: 'x', anchor: { type: 'free', x: 0, y: 0 } }] } }, PRINCIPAL),
       ).resolves.toBeDefined();
     });
 
     it('rejects a trace update with malformed labels', async () => {
       const trace = await seedTrace();
       await expect(
-        service.update(trace.id, { data: { ...trace.data, labels: [{ text: 'oops' }] as any } }, PRINCIPAL),
+        service.update(trace.id, { expectedUpdatedAt: trace.updatedAt.toISOString(), data: { ...trace.data, labels: [{ text: 'oops' }] as any } }, PRINCIPAL),
       ).rejects.toThrow(/labels\[0\]/);
     });
 
     it('strips unknown fields on labels', async () => {
       const trace = await seedTrace();
-      const out = await service.update(trace.id, { data: { ...trace.data, labels: [{ id: 'l1', text: 'x', anchor: { type: 'free', x: 0, y: 0 }, evil: 'x' } as any] } }, PRINCIPAL);
+      const out = await service.update(trace.id, { expectedUpdatedAt: trace.updatedAt.toISOString(), data: { ...trace.data, labels: [{ id: 'l1', text: 'x', anchor: { type: 'free', x: 0, y: 0 }, evil: 'x' } as any] } }, PRINCIPAL);
       expect((out.data as any).labels[0]).not.toHaveProperty('evil');
     });
 
     it('treats missing labels as empty', async () => {
       const trace = await seedTrace();
-      const out = await service.update(trace.id, { data: { ...trace.data } }, PRINCIPAL);
+      const out = await service.update(trace.id, { expectedUpdatedAt: trace.updatedAt.toISOString(), data: { ...trace.data } }, PRINCIPAL);
       // labels is optional; if not present in the saved data, it's absent.
       expect((out.data as any).labels === undefined || Array.isArray((out.data as any).labels)).toBe(true);
     });

@@ -585,6 +585,43 @@ describe('BYOA isolation, eligibility, PKCE, full flow (e2e)', () => {
   // In-org role enforcement + audit attribution (criterion #4)
   // =========================================================================
 
+  it('preserves MCP imports when an open browser saves an older copy of a trace', async () => {
+    const { accessToken } = await runOAuthFlow();
+    const inv = await investigationRepo.save({ name: 'Concurrent edits', caseId: caseCA1.id });
+    try {
+      const trace = await traceRepo.save({
+        name: 'Layer', investigationId: inv.id, data: { nodes: [], edges: [] },
+      });
+      const auth = `Bearer firebase-uid:${userU.firebaseUid}`;
+      const url = `/traces/${trace.id}`;
+      const read = () => request(app.getHttpServer()).get(url).set('Authorization', auth).expect(200);
+      const save = (body: object) =>
+        request(app.getHttpServer()).patch(url).set('Authorization', auth).send(body);
+      const { body: original } = await read();
+      const transactions = Array.from({ length: 9 }, (_, i) => ({
+        from: '0x' + '1'.repeat(40), to: '0x' + '2'.repeat(40),
+        txHash: '0x' + String(i + 1).repeat(64), chain: 'ethereum',
+        timestamp: '2026-01-01T00:00:00Z', amount: '1', token: 'ETH',
+      }));
+      const imported = await mcpToolCall(app, accessToken, 'import_transactions', {
+        traceId: trace.id, transactions,
+      });
+      expect(imported.status).toBe(200);
+      const { body: current } = await read();
+      expect(current.data.edges).toHaveLength(9);
+      await save({ data: original.data }).expect(409);
+      await save({ data: original.data, expectedUpdatedAt: original.updatedAt }).expect(409);
+      const edit = { data: current.data, expectedUpdatedAt: current.updatedAt };
+      const saves = await Promise.all([save({ ...edit, name: 'A' }), save({ ...edit, name: 'B' })]);
+      expect(saves.map(r => r.status).sort()).toEqual([200, 409]);
+      const { body: latest } = await read();
+      expect(latest.data).toEqual(current.data);
+      expect(latest.updatedAt).toBe(saves.find(r => r.status === 200)!.body.updatedAt);
+    } finally {
+      await investigationRepo.delete(inv.id);
+    }
+  });
+
   it('list_cases inside org A returns CA1/CA2/CA3 and never CB1', async () => {
     const { accessToken } = await runOAuthFlow();
 

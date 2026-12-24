@@ -1,5 +1,5 @@
 /**
- * McpToolsService unit tests — registerPromptsForScope (Task 17).
+ * McpToolsService prompt registration and tool discovery.
  *
  * What we test:
  *   - registerPromptsForScope calls server.registerPrompt once per skill that
@@ -8,14 +8,15 @@
  *     and non-empty text.
  *   - A skill whose content is null (missing file) is skipped silently — no throw.
  *
- * We do NOT spin up the full Nest DI graph. McpToolsService's constructor deps
- * (Navigate/Read/Blockchain/WriteToolsService) are mocked out entirely — this
- * test suite is only interested in the prompt-registration path.
+ * Prompt tests stub the tool groups. Discovery uses the real tool groups
+ * with stubbed data services and an in-memory client to check tools/list.
  *
  * We stub getSkillContent() from the skill registry so the test never hits the
  * real filesystem and can inject the "missing skill" scenario cleanly.
  */
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as skillRegistry from '../../skills/skill-registry';
 import { McpToolsService } from './mcp.tools';
@@ -25,7 +26,7 @@ import { ExportToolsService } from './tools/export-tools';
 import { ReadToolsService } from './tools/read-tools';
 import { BlockchainToolsService } from './tools/blockchain-tools';
 import { WriteToolsService } from './tools/write-tools';
-import { MCP_CASE_TOOLS, MCP_UNSCOPED_TOOLS } from './tools/case-activity-recorder';
+import { McpActivityRecorder, MCP_CASE_TOOLS, MCP_UNSCOPED_TOOLS } from './tools/case-activity-recorder';
 
 // ---------------------------------------------------------------------------
 // Auth fixture
@@ -187,10 +188,12 @@ describe('McpToolsService.registerPromptsForScope', () => {
 // in neither list would silently skip the case activity log.
 // ---------------------------------------------------------------------------
 
-describe('McpToolsService.registerForScope activity classification', () => {
-  it('classifies every registered MCP tool as case-scoped or unscoped', () => {
-    const names: string[] = [];
-    const server = { registerTool: (name: string) => names.push(name) } as any;
+describe('McpToolsService.registerForScope discovery', () => {
+  it('lists every classified tool and the trace layout controls to MCP clients', async () => {
+    // Exercise the published JSON schemas through tools/list. Counting calls to
+    // registerTool alone misses schema conversion and transport failures.
+    const server = new McpServer({ name: 'test-mcp', version: '1' });
+    const client = new Client({ name: 'test-client', version: '1' });
     const a = {} as any;
     const service = new McpToolsService(
       new NavigateToolsService(a, a, a),
@@ -198,14 +201,27 @@ describe('McpToolsService.registerForScope activity classification', () => {
       new BlockchainToolsService(a),
       new WriteToolsService(a, a, a, a, a),
       new ExportToolsService(a, a, a, a, a, a),
-      { wrap: (s: unknown) => s } as any,
+      new McpActivityRecorder(a, a, a, a, a),
     );
-
     service.registerForScope(server, AUTH);
-
-    expect(names.length).toBeGreaterThan(0);
-    const classified = new Set([...Object.keys(MCP_CASE_TOOLS), ...MCP_UNSCOPED_TOOLS]);
-    const unclassified = names.filter((n) => !classified.has(n));
-    expect(unclassified).toEqual([]);
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+    try {
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      const { tools } = await client.listTools();
+      const names = tools.map(tool => tool.name);
+      expect(names.slice().sort()).toEqual([...Object.keys(MCP_CASE_TOOLS), ...MCP_UNSCOPED_TOOLS].sort());
+      expect(names).toEqual(expect.arrayContaining([
+        'create_trace', 'update_trace', 'add_trace_wallet', 'create_trace_bundle',
+        'update_trace_nodes', 'export_graph', 'export_table', 'export_chronology',
+      ]));
+      const fields = (name: string) => tools.find(t => t.name === name)?.inputSchema.properties;
+      expect(fields('get_investigation')).toHaveProperty('includeLayout');
+      expect(fields('create_investigation')).toHaveProperty('initialTraceName');
+      expect(fields('update_trace')).toHaveProperty('visible');
+      expect(fields('add_trace_wallet')).toHaveProperty('position');
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });
